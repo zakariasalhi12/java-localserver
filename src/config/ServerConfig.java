@@ -52,4 +52,20 @@ public final class ServerConfig {
     public List<RouteConfig> getRoutes() {
         return routes;
     }
+
+    @Override
+    public String toString() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("  ServerConfig{\n");
+        sb.append("    host='").append(host).append("', ports=").append(ports).append(", serverName='").append(serverName).append("'\n");
+        sb.append("    clientMaxBodySize=").append(clientMaxBodySize).append("\n");
+        sb.append("    errorPages=").append(errorPages).append("\n");
+        sb.append("    routes=[\n");
+        for (RouteConfig r : routes) {
+            sb.append(r.toString()).append("\n");
+        }
+        sb.append("    ]\n");
+        sb.append("  }");
+        return sb.toString();
+    }
 }
