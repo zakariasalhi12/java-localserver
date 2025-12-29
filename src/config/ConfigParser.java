@@ -1,13 +1,18 @@
 package config;
 
 import java.util.*;
+import java.util.concurrent.ExecutionException;
+
 import http.HttpMethod;
 
 public class ConfigParser {
     private int pos = 0;
     private List<Token> tokens;
 
-    public AppConfig parse(String content) {
+    public AppConfig parse(String content) throws ExecutionException {
+        if (content.isEmpty()) {
+            throw new ExecutionException("file empty", null);
+        }
         this.tokens = tokenize(content);
         System.out.println(tokens.toString());
         this.pos = 0;
@@ -20,6 +25,13 @@ public class ConfigParser {
                 throw new RuntimeException("Unexpected token at top level: " + peek().value);
             }
         }
+
+        for (ServerConfig server : servers) {
+            if (server.getIsDefault()) {
+                return new AppConfig(servers);
+            }
+        }
+        servers.getFirst().SetIsDefault(true);
         return new AppConfig(servers);
     }
 
@@ -32,10 +44,16 @@ public class ConfigParser {
         long clientMaxBodySize = 1048576; // Default 1MB
         Map<Integer, String> errorPages = new HashMap<>();
         List<RouteConfig> routes = new ArrayList<>();
+        Boolean IsDefault = false;
 
         while (!check("}")) {
             if (match("host")) {
                 host = expectValue();
+                if (match("default_server")) {
+                    System.out.println();
+                    // pos++;
+                    IsDefault = true;
+                }
                 expect(";");
             } else if (match("ports")) {
                 while (!check(";")) {
@@ -61,7 +79,7 @@ public class ConfigParser {
         }
         expect("}");
 
-        return new ServerConfig(host, ports, serverName, clientMaxBodySize, errorPages, routes);
+        return new ServerConfig(host, ports, serverName, clientMaxBodySize, errorPages, routes, IsDefault);
     }
 
     private RouteConfig parseRoute() {
