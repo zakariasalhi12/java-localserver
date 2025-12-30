@@ -14,7 +14,6 @@ public class ConfigParser {
             throw new ExecutionException("file empty", null);
         }
         this.tokens = tokenize(content);
-        System.out.println(tokens.toString());
         this.pos = 0;
 
         List<ServerConfig> servers = new ArrayList<>();
@@ -50,8 +49,6 @@ public class ConfigParser {
             if (match("host")) {
                 host = expectValue();
                 if (match("default_server")) {
-                    System.out.println();
-                    // pos++;
                     IsDefault = true;
                 }
                 expect(";");
