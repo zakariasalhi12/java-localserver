@@ -14,6 +14,7 @@ public class ConfigParser {
             throw new ExecutionException("file empty", null);
         }
         this.tokens = tokenize(content);
+        System.out.println(tokens.toString());
         this.pos = 0;
 
         List<ServerConfig> servers = new ArrayList<>();
@@ -30,7 +31,7 @@ public class ConfigParser {
                 return new AppConfig(servers);
             }
         }
-        servers.getFirst().SetIsDefault(true);
+        // servers.getFirst().SetIsDefault(true);
         return new AppConfig(servers);
     }
 

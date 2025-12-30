@@ -70,9 +70,9 @@ public class Server {
 
         if (read > 0) {
             Request request = RequestParser.parse(buffer);
-            System.out.println(request.getMethod());
-            System.out.println(request.getPath());
-            System.out.println(request.getHeader("host"));
+            System.out.println(request.toString());
+            // System.out.println(request.getPath());
+            // System.out.println(request.getHeader("host"));
         }
 
         String response = "HTTP/1.1 200 OK\r\n" +

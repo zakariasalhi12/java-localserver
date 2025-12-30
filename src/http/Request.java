@@ -25,4 +25,20 @@ public class Request {
         return headers.get(name.toLowerCase());
     }
     public byte[] getBody() { return body; }
+    
+    @Override
+    public String toString() {
+        StringBuilder sb = new StringBuilder();
+        sb.append(method).append(' ').append(path).append(' ').append(protocol).append("\r\n");
+        if (headers != null) {
+            for (Map.Entry<String, String> e : headers.entrySet()) {
+                sb.append(e.getKey()).append(": ").append(e.getValue()).append("\r\n");
+            }
+        }
+        sb.append("\r\n");
+        if (body != null && body.length > 0) {
+            sb.append(new String(body));
+        }
+        return sb.toString();
+    }
 }
