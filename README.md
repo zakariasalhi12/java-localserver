@@ -10,3 +10,9 @@ ServerRegistry
 bind sockets
    ↓
 Selector loop (1 thread)
+
+
+# To run the project simply run 
+```bash
+make
+```
