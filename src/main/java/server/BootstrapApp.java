@@ -64,10 +64,13 @@ public class BootstrapApp {
             // Register Routes from Config
             if (sc.getRoutes() != null) {
                 for (config.RouteConfig route : sc.getRoutes()) {
-                    // TODO: Logic to choose handler type (Redirect, CGI, etc.)
-                    // For now, default to StaticFileHandler which handles file serving.
-                    // Future: check route.isRedirect(), route.getCgiHandlers().
-                    logicalServer.getRouter().addRoute(route.getPath(), new handlers.StaticFileHandler(route));
+                    if (route.isRedirect()) {
+                        logicalServer.getRouter().addRoute(route.getPath(), new handlers.RedirectHandler(route));
+                    } else if (route.getCgiHandlers() != null && !route.getCgiHandlers().isEmpty()) {
+                        logicalServer.getRouter().addRoute(route.getPath(), new handlers.CGIHandler(route));
+                    } else {
+                        logicalServer.getRouter().addRoute(route.getPath(), new handlers.StaticFileHandler(route));
+                    }
                 }
             }
             

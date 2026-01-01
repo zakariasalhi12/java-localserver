@@ -1,5 +1,5 @@
 APP_NAME := java-localserver
-BUILD_DIR := build_out
+BUILD_DIR := bin
 SRC_DIR := src/main/java
 SOURCES := $(shell find $(SRC_DIR) -name "*.java")
 
