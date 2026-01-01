@@ -1,23 +1,76 @@
 package http;
 
+import java.nio.ByteBuffer;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class Response {
-    private String protocol = "HTTP/1.1";
-    private int status;
-    private String statusMessage;
+    private String protocol = "HTTP/1.1"; // Default
+    private int status = 200; // Default
+    private String statusMessage = "OK"; // Default
     private Map<String, String> headers = new LinkedHashMap<>();
-    private byte[] body;
+    private byte[] body = new byte[0]; // Default empty
+
+    public Response() {
+        // Defaults
+    }
 
     public Response(int status, String statusMessage, byte[] body) {
         this.status = status;
         this.statusMessage = statusMessage;
-        this.body = body;
+        this.body = body != null ? body : new byte[0];
     }
 
-    public void header(String key, String value) {
+    public void setHeader(String key, String value) {
         headers.put(key, value);
+    }
+    
+    // Alias for compatibility/completeness
+    public void header(String key, String value) {
+        setHeader(key, value);
+    }
+
+    public void setStatus(int status) {
+        this.status = status;
+        this.statusMessage = getReasonPhrase(status);
+    }
+    
+    private String getReasonPhrase(int status) {
+        switch (status) {
+            case 200: return "OK";
+            case 201: return "Created";
+            case 202: return "Accepted";
+            case 204: return "No Content";
+            case 301: return "Moved Permanently";
+            case 302: return "Found";
+            case 304: return "Not Modified";
+            case 400: return "Bad Request";
+            case 401: return "Unauthorized";
+            case 403: return "Forbidden";
+            case 404: return "Not Found";
+            case 405: return "Method Not Allowed";
+            case 408: return "Request Timeout";
+            case 413: return "Payload Too Large";
+            case 500: return "Internal Server Error";
+            case 501: return "Not Implemented";
+            case 502: return "Bad Gateway";
+            case 503: return "Service Unavailable";
+            default: return "Unknown";
+        }
+    }
+
+    public void setBody(ByteBuffer buffer) {
+        if (buffer == null) {
+            this.body = new byte[0];
+            return;
+        }
+        // Consume buffer
+        this.body = new byte[buffer.remaining()];
+        buffer.get(this.body);
+    }
+    
+    public void setBody(byte[] body) {
+        this.body = body != null ? body : new byte[0];
     }
 
     public String getProtocol() {
@@ -31,8 +84,37 @@ public class Response {
     public String getStatusMessage() {
         return statusMessage;
     }
+    
+    public Map<String, String> getHeaders() {
+        return headers;
+    }
 
     public byte[] getBody() {
         return body;
+    }
+    
+    public byte[] toBytes() {
+        StringBuilder sb = new StringBuilder();
+        sb.append(protocol).append(" ").append(status).append(" ").append(statusMessage).append("\r\n");
+        
+        // Auto-set Content-Length if not present
+        if (!headers.containsKey("Content-Length")) {
+            sb.append("Content-Length: ").append(body.length).append("\r\n");
+        }
+        
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            sb.append(entry.getKey()).append(": ").append(entry.getValue()).append("\r\n");
+        }
+        sb.append("\r\n");
+        
+        byte[] headBytes = sb.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        byte[] fullResponse = new byte[headBytes.length + body.length];
+        
+        System.arraycopy(headBytes, 0, fullResponse, 0, headBytes.length);
+        if (body.length > 0) {
+            System.arraycopy(body, 0, fullResponse, headBytes.length, body.length);
+        }
+        
+        return fullResponse;
     }
 }

@@ -1,14 +1,23 @@
 APP_NAME := java-localserver
-JAR := target/$(APP_NAME)-1.0.0.jar
+BUILD_DIR := build_out
+SRC_DIR := src/main/java
+SOURCES := $(shell find $(SRC_DIR) -name "*.java")
 
-.PHONY: build clean run
-
-
-run: clean build
-	java -jar $(JAR)
+.PHONY: build clean run test
 
 build:
-	mvn package
+	mkdir -p $(BUILD_DIR)
+	javac -d $(BUILD_DIR) $(SOURCES)
+
+run: build
+	java -cp $(BUILD_DIR) server.Main
 
 clean:
-	mvn clean
+	rm -rf $(BUILD_DIR)
+
+test: build
+	javac -d $(BUILD_DIR) -cp $(BUILD_DIR) src/test/java/http/*.java src/test/java/server/*.java
+	@echo "Running Tests..."
+	java -cp $(BUILD_DIR) server.RoutingIntegrationTest
+	java -cp $(BUILD_DIR) server.MethodHandlingTest
+	java -cp $(BUILD_DIR) server.KeepAliveIntegrationTest

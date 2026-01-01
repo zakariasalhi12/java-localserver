@@ -1,7 +1,7 @@
 package http;
 
 public enum HttpMethod {
-    GET, POST, PUT, DELETE, HEAD, OPTIONS, PATCH;
+    GET, POST, DELETE;
 
     public static HttpMethod from(String s) {
         return HttpMethod.valueOf(s.toUpperCase());

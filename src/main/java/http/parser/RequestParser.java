@@ -1,0 +1,171 @@
+package http.parser;
+
+import http.HttpMethod;
+import http.Request;
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
+
+public class RequestParser {
+
+    private enum State {
+        REQUEST_LINE,
+        HEADERS,
+        BODY,
+        FINISHED
+    }
+
+    private State state = State.REQUEST_LINE;
+    private final ByteArrayOutputStream lineBuffer = new ByteArrayOutputStream();
+    
+    // Request parts
+    private String method;
+    private String path;
+    private String protocol;
+    private final Map<String, String> headers = new HashMap<>();
+    private BodyReader bodyReader;
+    
+    // Result
+    private Request request;
+
+    /**
+     * Parses data from the buffer incrementally.
+     * @param buffer The buffer containing incoming data.
+     * @return true if the request is fully parsed, false otherwise.
+     */
+    public boolean parse(ByteBuffer buffer) {
+        // Assume buffer is ready to read (flipped)
+        // If caller writes to buffer, they must flip it before calling parse.
+        
+        while (buffer.hasRemaining() || state == State.BODY || state == State.FINISHED) {
+            switch (state) {
+                case REQUEST_LINE:
+                    if (readLine(buffer)) {
+                        String line = new String(lineBuffer.toByteArray(), StandardCharsets.US_ASCII);
+                        lineBuffer.reset();
+                        
+                        if (line.trim().isEmpty()) {
+                            // ignore empty lines before request line? 
+                            // Robust servers do, but strict ones might not.
+                            continue; 
+                        }
+
+                        String[] parts = line.split(" ");
+                        if (parts.length < 3) {
+                             throw new IllegalArgumentException("Invalid Request Line: " + line);
+                        }
+                        method = parts[0];
+                        path = parts[1];
+                        protocol = parts[2]; // e.g. HTTP/1.1\r
+                        // Clean protocol? line usually has \r stripped if we did it right.
+                        // Our readLine keeps it in buffer?
+                        state = State.HEADERS;
+                    } else {
+                        return false;
+                    }
+                    break;
+
+                case HEADERS:
+                    if (readLine(buffer)) {
+                        String line = new String(lineBuffer.toByteArray(), StandardCharsets.US_ASCII);
+                        lineBuffer.reset();
+                        
+                        // Check for empty line (end of headers)
+                        if (line.trim().isEmpty()) {
+                            // Headers done.
+                            prepareBodyReader();
+                            // If no body needed (e.g. GET with no Content-Length), we might be done.
+                            // But usually we check bodyReader logic.
+                            state = State.BODY;
+                            
+                            // Optimization: Check if body is empty / 0 length immediately?
+                            // BodyReader.process called next will handle it.
+                        } else {
+                            int idx = line.indexOf(':');
+                            if (idx != -1) {
+                                String key = line.substring(0, idx).trim().toLowerCase();
+                                String value = line.substring(idx + 1).trim();
+                                headers.put(key, value);
+                            }
+                        }
+                    } else {
+                        return false;
+                    }
+                    break;
+
+                case BODY:
+                    if (bodyReader.process(buffer)) {
+                        state = State.FINISHED;
+                        // Construct request
+                        HttpMethod httpMethod = HttpMethod.from(method);
+                        byte[] body = bodyReader.getBody();
+                        request = new Request(httpMethod, path, protocol.trim(), headers, body);
+                        return true;
+                    } else {
+                        return false;
+                    }
+
+                case FINISHED:
+                    return true;
+            }
+        }
+        
+        // If buffer empty but not finished
+        return state == State.FINISHED; // Should be covered by loop return
+    }
+
+    public Request getRequest() {
+        return request;
+    }
+
+    public void reset() {
+        state = State.REQUEST_LINE;
+        lineBuffer.reset();
+        method = null;
+        path = null;
+        protocol = null;
+        headers.clear();
+        bodyReader = null;
+        request = null;
+    }
+
+    private void prepareBodyReader() {
+        if (headers.containsKey("transfer-encoding") && 
+            "chunked".equalsIgnoreCase(headers.get("transfer-encoding"))) {
+            bodyReader = new ChunkedBodyReader();
+        } else if (headers.containsKey("content-length")) {
+            try {
+                int length = Integer.parseInt(headers.get("content-length"));
+                bodyReader = new FixedLengthReader(length);
+            } catch (NumberFormatException e) {
+                 throw new IllegalArgumentException("Invalid Content-Length");
+            }
+        } else {
+             // No body indicator. For GET/HEAD usually 0.
+             // For POST without length? Assume 0 or Connection close?
+             // LocalServer: assume 0.
+             bodyReader = new FixedLengthReader(0);
+        }
+    }
+
+    private boolean readLine(ByteBuffer buffer) {
+        while (buffer.hasRemaining()) {
+            byte b = buffer.get();
+            if (b == '\n') {
+                 // Line complete
+                 // Check/Remove \r if present in buffer
+                 byte[] bytes = lineBuffer.toByteArray();
+                 if (bytes.length > 0 && bytes[bytes.length - 1] == '\r') {
+                     // We verify \r? Or just rely on string trim later?
+                     // Header parsing does trim().
+                     // Request line parsing does split().
+                 }
+                 return true;
+            }
+            lineBuffer.write(b);
+        }
+        return false;
+    }
+}
