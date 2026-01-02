@@ -10,7 +10,7 @@ build:
 	javac -d $(BUILD_DIR) $(SOURCES)
 
 run: build
-	java -cp $(BUILD_DIR) server.Main
+	java -cp $(BUILD_DIR) server.Main -c config.conf
 
 clean:
 	rm -rf $(BUILD_DIR)

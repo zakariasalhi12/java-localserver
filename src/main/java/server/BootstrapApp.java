@@ -40,24 +40,10 @@ public class BootstrapApp {
         System.out.println("Starting application...");
         selector = Selector.open();
         
-        // Bind ports. 
-        // Note: AppConfig structure might need interpreting. 
-        // For this refactor, we iterate config or assume caller sets up servers?
-        // User requirements said "bootstrapApp or App who has a list of servers".
-        // Let's assume we bind to all unique ports found in config for all servers?
-        // Or simplified: Bind 0.0.0.0:80/8080 or specific. 
-        
-        // For now, let's look at existing config structure logic from original Server.java
-        // "for (config.ServerConfig serverConfig : config.getServers())"
-        
         Set<Integer> portsBound = new HashSet<>();
 
         for (config.ServerConfig sc : config.getServers()) {
-            // Find or create logical Server object?
-            // User might want to configure routes programmatically?
-            // "matcher for servers ... to select the right server based on hostname"
-            
-            // We'll create a Logical Server for each config entry
+      
             Server logicalServer = new Server(sc.getHost() , sc.getServerName());
             addServer(logicalServer);
             

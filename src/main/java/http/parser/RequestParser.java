@@ -101,6 +101,7 @@ public class RequestParser {
                         // Construct request
                         HttpMethod httpMethod = HttpMethod.from(method);
                         byte[] body = bodyReader.getBody();
+                        // parse multi-part form data
                         request = new Request(httpMethod, path, protocol.trim(), headers, body);
                         return true;
                     } else {
