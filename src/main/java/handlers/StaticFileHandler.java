@@ -48,8 +48,14 @@ public class StaticFileHandler implements HttpHandler {
         String rootDir = config.getRoot();
         if (rootDir == null)
             rootDir = "."; // Default?
-
-        Path filePath = Paths.get(rootDir, relativePath);
+        Path filePath = null;
+        try{
+             filePath = resolveSafeRealPath(rootDir , relativePath);
+        }catch (SecurityException e){
+            response.setStatus(403);
+            response.setBody("Forbidden".getBytes());
+            return;
+        }
 
         if (Files.isDirectory(filePath)) {
             // Handle Directory logic (only for GET usually, or POST/DELETE on folder?)
@@ -127,7 +133,6 @@ public class StaticFileHandler implements HttpHandler {
                 response.setStatus(201); // Created
                 response.setBody("File Created".getBytes());
                 break;
-
             case DELETE:
                 if (Files.exists(filePath)) {
                     if (Files.isDirectory(filePath)) {
@@ -147,4 +152,25 @@ public class StaticFileHandler implements HttpHandler {
                 break;
         }
     }
+
+    private Path resolveSafeRealPath(String rootDir, String relativePath) throws IOException {
+        Path rootPath = Paths.get(rootDir).toAbsolutePath().normalize();
+        Path resolvedPath = rootPath.resolve(relativePath).normalize();
+
+        if (!resolvedPath.startsWith(rootPath)) {
+            throw new SecurityException("Directory traversal attempt");
+        }
+
+        if (Files.exists(resolvedPath)) {
+            Path realRoot = rootPath.toRealPath();
+            Path realFile = resolvedPath.toRealPath();
+
+            if (!realFile.startsWith(realRoot)) {
+                throw new SecurityException("Symlink escape attempt");
+            }
+        }
+
+        return resolvedPath;
+    }
+
 }
