@@ -1,24 +1,36 @@
 #!/usr/bin/env python3
 
 import os
+import sys
 from urllib.parse import parse_qs
 
-# Parse query string
+# --- QUERY STRING ---
 qs = parse_qs(os.environ.get("QUERY_STRING", ""))
+name = qs.get("name", [""])[0]
+age = qs.get("age", [""])[0]
 
-name = qs.get("name", ["Unknown"])[0]
-age = qs.get("age", ["Unknown"])[0]
+# --- POST BODY ---
+try:
+    length = int(os.environ.get("CONTENT_LENGTH", 0))
+except ValueError:
+    length = 0
+
+post_body = sys.stdin.read(length) if length > 0 else ""
+
+print("Content-Type: text/html")
+print()
 
 print(f"""
 <!DOCTYPE html>
 <html>
 <head>
-    <title>CGI Test</title>
+    <title>CGI Test POST</title>
 </head>
 <body>
-    <h1>CGI is working</h1>
-    <p>Name: {name}</p>
-    <p>Age: {age}</p>
+    <h1>CGI Test</h1>
+    <p>Query name: {name}</p>
+    <p>Query age: {age}</p>
+    <p>POST body: {post_body}</p>
 </body>
 </html>
 """)

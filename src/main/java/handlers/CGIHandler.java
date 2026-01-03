@@ -14,6 +14,8 @@ import java.nio.file.Paths;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+
+// We need to make cgi non blocking by using async pipe for example
 public class CGIHandler implements HttpHandler {
     private final RouteConfig config;
 
@@ -85,11 +87,6 @@ public class CGIHandler implements HttpHandler {
                     stdin.write(request.getBody());
                 }
             }
-
-            // Read response
-            // CGI returns headers + body.
-            // We need to parse them.
-            // Simple approach: Read all output, try to split headers.
 
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             try (InputStream stdout = process.getInputStream()) {
