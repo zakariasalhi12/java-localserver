@@ -20,13 +20,7 @@ public class Request {
         this.path = pathInfos.getPath();
         this.queryParameters = pathInfos.getQueryParams();
 
-        /////////////////////// Just debuging for testing
-        System.out.println("This is the extracted path: " + this.path);
-        System.out.println("This is the extracted query params: \n");
-        for (Map.Entry<String, String> entry : queryParameters.entrySet()) {
-            System.out.println(entry.getKey() + " : " + entry.getValue());
-        }
-        ///////////////////////
+      
         
         this.method = method;
         this.protocol = protocol;
@@ -37,6 +31,9 @@ public class Request {
 
     public HttpMethod getMethod() { return method; }
     public String getPath() { return path; }
+    public Map<String,String> getQueryParams (){
+        return this.queryParameters;
+    }
     public String getProtocol() { return protocol; }
     public String getHeader(String name) {
         return headers.get(name.toLowerCase());
