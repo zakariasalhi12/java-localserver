@@ -1,22 +1,39 @@
 package http;
 
+import java.util.HashMap;
 import java.util.Map;
+
+
 
 public class Request {
     private HttpMethod method;
     private String path;
+    private Map<String, String> queryParameters;
     private String protocol;
     private Map<String, String> headers;
     private byte[] body;
 
     public Request(HttpMethod method, String path, String protocol,
                    Map<String, String> headers, byte[] body) {
+
+        PathInfos pathInfos = PathInfos.extract(path);
+        this.path = pathInfos.getPath();
+        this.queryParameters = pathInfos.getQueryParams();
+
+        /////////////////////// Just debuging for testing
+        System.out.println("This is the extracted path: " + this.path);
+        System.out.println("This is the extracted query params: \n");
+        for (Map.Entry<String, String> entry : queryParameters.entrySet()) {
+            System.out.println(entry.getKey() + " : " + entry.getValue());
+        }
+        ///////////////////////
+        
         this.method = method;
-        this.path = path;
         this.protocol = protocol;
         this.headers = headers;
         this.body = body;
     }
+
 
     public HttpMethod getMethod() { return method; }
     public String getPath() { return path; }
@@ -40,5 +57,50 @@ public class Request {
             sb.append(new String(body));
         }
         return sb.toString();
+    }
+}
+
+
+class PathInfos {
+    private final String path;
+    private final Map<String, String> queryParams;
+
+    private PathInfos(String path, Map<String, String> queryParams) {
+        this.path = path;
+        this.queryParams = queryParams;
+    }
+
+    public String getPath() {
+        return path;
+    }
+
+    public Map<String, String> getQueryParams() {
+        return queryParams;
+    }
+
+    public static PathInfos extract(String rawPath) {
+        if (rawPath == null || rawPath.isEmpty()) {
+            return new PathInfos("/", Map.of());
+        }
+
+        String path = rawPath;
+        Map<String, String> params = new HashMap<>();
+
+        int queryIndex = rawPath.indexOf('?');
+        if (queryIndex != -1) {
+            path = rawPath.substring(0, queryIndex);
+            String query = rawPath.substring(queryIndex + 1);
+
+            for (String pair : query.split("&")) {
+                if (pair.isEmpty()) continue;
+
+                String[] kv = pair.split("=", 2);
+                String key = kv[0];
+                String value = kv.length == 2 ? kv[1] : "";
+                params.put(key, value);
+            }
+        }
+
+        return new PathInfos(path, params);
     }
 }
