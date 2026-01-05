@@ -18,9 +18,11 @@ import java.util.concurrent.TimeUnit;
 // We need to make cgi non blocking by using async pipe for example
 public class CGIHandler implements HttpHandler {
     private final RouteConfig config;
+    private final HttpHandler fallbackHandler;
 
-    public CGIHandler(RouteConfig config) {
+    public CGIHandler(RouteConfig config, HttpHandler fallbackHandler) {
         this.config = config;
+        this.fallbackHandler = fallbackHandler;
     }
 
     @Override
@@ -49,8 +51,11 @@ public class CGIHandler implements HttpHandler {
 
         String interpreter = config.getCgiHandlers().get(extension);
         if (interpreter == null) {
+            if (fallbackHandler != null) {
+                fallbackHandler.handle(request, response);
+                return;
+            }
             response.setStatus(403); // CGI not configured for this extension
-            response.setBody("CGI not configured".getBytes());
             return;
         }
 

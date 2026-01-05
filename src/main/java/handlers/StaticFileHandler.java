@@ -24,7 +24,6 @@ public class StaticFileHandler implements HttpHandler {
 
             if (!config.getMethods().contains(request.getMethod())) {
                 response.setStatus(405); // Method Not Allowed
-                response.setBody("Method Not Allowed".getBytes());
                 return;
             }
         }
@@ -43,7 +42,6 @@ public class StaticFileHandler implements HttpHandler {
             relativePath = java.net.URLDecoder.decode(relativePath, java.nio.charset.StandardCharsets.UTF_8.name());
         } catch (IllegalArgumentException | java.io.UnsupportedEncodingException e) {
              response.setStatus(400); // Bad Request
-             response.setBody("Bad Request".getBytes());
              return;
         }
 
@@ -57,9 +55,9 @@ public class StaticFileHandler implements HttpHandler {
         String rootDir = config.getRoot();
         if (rootDir.isEmpty()){
             response.setStatus(500); // Bad Request
-            response.setBody("Internal server Error".getBytes());
             return;
         }
+        
         
         Path filePath = null;
         try{
@@ -72,7 +70,6 @@ public class StaticFileHandler implements HttpHandler {
              filePath = resolveSafeRealPath(rootDir , relativePath);
         }catch (SecurityException e){
             response.setStatus(403);
-            response.setBody(e.getMessage().getBytes());
             return;
         }
         if (Files.isDirectory(filePath)) {
@@ -160,7 +157,6 @@ public class StaticFileHandler implements HttpHandler {
                 if (Files.exists(filePath)) {
                     if (Files.isDirectory(filePath)) {
                         response.setStatus(403); // Don't allow directory delete for safety yet
-                        response.setBody("Cannot delete directory".getBytes());
                     } else {
                         Files.delete(filePath);
                         response.setStatus(204); // No Content

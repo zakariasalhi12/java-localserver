@@ -7,12 +7,18 @@ public class Server {
     private final Router router;
     private final String ServerName;
     private final long clientMaxBodySize;
+    private final java.util.Map<Integer, String> errorPages;
 
-    public Server(String host , String ServerName, long clientMaxBodySize) {
+    public Server(String host , String ServerName, long clientMaxBodySize, java.util.Map<Integer, String> errorPages) {
         this.host = host;
         this.ServerName = ServerName;
         this.clientMaxBodySize = clientMaxBodySize;
+        this.errorPages = errorPages != null ? errorPages : new java.util.HashMap<>();
         this.router = new Router();
+    }
+
+    public java.util.Map<Integer, String> getErrorPages() {
+        return errorPages;
     }
 
     public String getHost() {

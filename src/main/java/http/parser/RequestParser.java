@@ -60,20 +60,27 @@ public class RequestParser {
                         lineBuffer.reset();
                         
                         if (line.trim().isEmpty()) {
-                            // ignore empty lines before request line? 
-                            // Robust servers do, but strict ones might not.
                             continue; 
                         }
 
-                        String[] parts = line.split(" ");
-                        if (parts.length < 3) {
-                             throw new IllegalArgumentException("Invalid Request Line: " + line);
+                        String[] parts = line.split("\\s+");
+                        if (parts.length != 3) {
+                             throw new BadRequestException("Invalid Request Line");
                         }
                         method = parts[0];
                         path = parts[1];
-                        protocol = parts[2]; // e.g. HTTP/1.1\r
-                        // Clean protocol? line usually has \r stripped if we did it right.
-                        // Our readLine keeps it in buffer?
+                        protocol = parts[2].trim(); 
+
+                        if (!"HTTP/1.1".equals(protocol)) {
+                            throw new BadRequestException("Unsupported HTTP version: " + protocol);
+                        }
+                        
+                        try {
+                            HttpMethod.from(method);
+                        } catch (IllegalArgumentException e) {
+                            throw new BadRequestException("Invalid HTTP Method: " + method);
+                        }
+
                         state = State.HEADERS;
                     } else {
                         return false;
@@ -88,6 +95,9 @@ public class RequestParser {
                         // Check for empty line (end of headers)
                         if (line.trim().isEmpty()) {
                             // Headers done.
+                            if (!headers.containsKey("host")) {
+                                throw new BadRequestException("Missing Host Header");
+                            }
                             prepareBodyReader();
                             // If no body needed (e.g. GET with no Content-Length), we might be done.
                             // But usually we check bodyReader logic.

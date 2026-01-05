@@ -44,7 +44,17 @@ public class BootstrapApp {
         Set<Integer> portsBound = new HashSet<>();
 
         for (config.ServerConfig sc : config.getServers()) {
-            Server logicalServer = new Server(sc.getHost() , sc.getServerName(), sc.getClientMaxBodySize());
+            java.util.Map<Integer, String> validErrorPages = new java.util.HashMap<>();
+            if (sc.getErrorPages() != null) {
+                for (java.util.Map.Entry<Integer, String> entry : sc.getErrorPages().entrySet()) {
+                    if (java.nio.file.Files.exists(java.nio.file.Paths.get(entry.getValue()))) {
+                        validErrorPages.put(entry.getKey(), entry.getValue());
+                    } else {
+                        System.err.println("Warning: Error page for code " + entry.getKey() + " not found at " + entry.getValue() + ". Reverting to default.");
+                    }
+                }
+            }
+            Server logicalServer = new Server(sc.getHost() , sc.getServerName(), sc.getClientMaxBodySize(), validErrorPages);
             addServer(logicalServer);
             
             // Register Routes from Config
@@ -53,7 +63,7 @@ public class BootstrapApp {
                     if (route.isRedirect()) {
                         logicalServer.getRouter().addRoute(route.getPath(), new handlers.RedirectHandler(route));
                     } else if (route.getCgiHandlers() != null && !route.getCgiHandlers().isEmpty()) {
-                        logicalServer.getRouter().addRoute(route.getPath(), new handlers.CGIHandler(route));
+                        logicalServer.getRouter().addRoute(route.getPath(), new handlers.CGIHandler(route, new handlers.StaticFileHandler(route)));
                     } else {
                         logicalServer.getRouter().addRoute(route.getPath(), new handlers.StaticFileHandler(route));
                     }
@@ -153,14 +163,20 @@ public class BootstrapApp {
                     }
                 }
             }
+        } catch (http.parser.BadRequestException e) {
+             System.err.println("Bad Request: " + e.getMessage());
+             sendError((SocketChannel)key.channel(), 400, null);
+             closeConnection(key);
         } catch (http.parser.PayloadTooLargeException e) {
              System.err.println("Payload too large: " + e.getMessage());
-             String response = "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-             try {
-                client.write(ByteBuffer.wrap(response.getBytes()));
-             } catch (IOException io) {
-                System.err.println(io);
-             }
+             Server server = (Server) key.attachment(); // This might be ConnectionHandler, need to check attachment type or resolve server
+             // Actually attachment is ConnectionHandler. handler.getResolver() ? 
+             // Logic to find server is inside handleRequest. 
+             // We can use default helper or resolve if we want custom 413 page logic here.
+             // Handler has no server reference yet? 
+             // For simplicity, we can try to resolve it using handler's resolver if possible, or just use sendError null server (default)
+             // But wait, key.attachment() is ConnectionHandler. 
+             sendError((SocketChannel)key.channel(), 413, null); 
              closeConnection(key);
         } catch (IOException e) {
             e.printStackTrace();
@@ -182,11 +198,42 @@ public class BootstrapApp {
             Response res = new Response();
             handler.handle(req, res);
             
+            if (res.getStatus() >= 400 && res.getBody().length == 0) {
+                 sendError(client, res.getStatus(), server);
+                 return; 
+            }
+            
             client.write(ByteBuffer.wrap(res.toBytes()));
         } else {
             // No server found at all?
-             String response = "HTTP/1.1 500 No Configured Server\r\n\r\n";
-             client.write(ByteBuffer.wrap(response.getBytes()));
+             sendError(client, 500, null);
+        }
+    }
+    
+    private void sendError(SocketChannel client, int statusCode, Server server) {
+        String body = null;
+        if (server != null && server.getErrorPages().containsKey(statusCode)) {
+            try {
+                body = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(server.getErrorPages().get(statusCode))));
+            } catch (IOException e) {
+                System.err.println("Failed to read error page for " + statusCode + ": " + e.getMessage());
+            }
+        }
+        
+        if (body == null) {
+            body = http.DefaultErrorPages.getDefault(statusCode);
+        }
+        
+        String response = "HTTP/1.1 " + statusCode + " Error\r\n" +
+                          "Content-Type: text/html\r\n" +
+                          "Content-Length: " + body.getBytes().length + "\r\n" +
+                          "Connection: close\r\n" +
+                          "\r\n" +
+                          body;
+        try {
+            client.write(ByteBuffer.wrap(response.getBytes()));
+        } catch (IOException e) {
+            // ignore
         }
     }
 

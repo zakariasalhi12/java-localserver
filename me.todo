@@ -1,8 +1,8 @@
 -- permission static files
-- content lenght
+-- content lenght
 -- miss configuration
 - port accuracy
 -- xss injection
-- error handling
+-- error handling
 - multipart form
 - no host name in a request

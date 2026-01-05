@@ -9,7 +9,6 @@ config/ConfigParser$Token.class
 http/Response.class
 config/ServerConfig.class
 http/parser/RequestParser$BodySizeResolver.class
-handlers/ErrorHandler.class
 handlers/CGIHandler.class
 http/parser/PayloadTooLargeException.class
 http/HttpHandler.class
@@ -23,9 +22,11 @@ http/parser/FixedLengthReader.class
 handlers/RedirectHandler.class
 config/ConfigLoader.class
 server/Main.class
+http/parser/BadRequestException.class
 http/parser/RequestParser.class
 http/Router$NotFoundHandler.class
 http/HttpMethod.class
+http/DefaultErrorPages.class
 http/parser/ChunkedBodyReader$State.class
 handlers/StaticFileHandler$1.class
 config/AppConfig.class

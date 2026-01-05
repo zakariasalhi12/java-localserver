@@ -38,10 +38,7 @@ public class Router {
     public static class NotFoundHandler implements HttpHandler {
         @Override
         public void handle(Request request, Response response) {
-            String message = "404 Not Found";
-            response.setBody(ByteBuffer.wrap(message.getBytes()));
             response.setStatus(404);
-            response.setHeader("Content-Type", "text/plain");
         }
     }
 }
