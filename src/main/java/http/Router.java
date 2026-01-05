@@ -5,7 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class Router {
-    private Map<String, HttpHandler> routes = new HashMap<>();
+    private final Map<String, HttpHandler> routes = new HashMap<>();
 
     public void addRoute(String path, HttpHandler handler) {
         routes.put(path, handler);
