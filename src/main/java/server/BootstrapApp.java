@@ -47,13 +47,6 @@ public class BootstrapApp {
 
         for (config.ServerConfig sc : config.getServers()) {
             Server logicalServer = new Server(sc.getHost() , sc.getServerName(), sc.getClientMaxBodySize());
-            try {
-                ConfigValidator.validate(sc);
-            } catch (IllegalArgumentException e) {
-                System.err.println("Skipping invalid server configuration: " + e.getMessage()); // Log reason
-                continue; // Skip this server block
-            }
-
             addServer(logicalServer);
 
             // Register Routes from Config
@@ -87,7 +80,6 @@ public class BootstrapApp {
             throw new RuntimeException("no valid servers");
         }
         
-
         System.out.println("Registered hosts: " + hostMap.keySet());
 
         while (true) {
@@ -136,6 +128,16 @@ public class BootstrapApp {
         };
         
         ConnectionHandler handler = new ConnectionHandler(client, resolver);
+        
+        http.parser.RequestParser.BodySizeResolver resolver = (host) -> {
+            Server server = hostMap.getOrDefault(host, defaultServer);
+             if (server == null && !hostMap.isEmpty()) {
+                 server = hostMap.values().iterator().next();
+             }
+             return server != null ? server.getClientMaxBodySize() : 1_048_576; // Default to 1MB if anything goes wrong
+        };
+        
+        ConnectionHandler handler = new ConnectionHandler(client, resolver);
         client.register(selector, SelectionKey.OP_READ, handler);
         System.out.println("Accepted: " + client.getRemoteAddress());
     }
@@ -172,6 +174,15 @@ public class BootstrapApp {
                     }
                 }
             }
+        } catch (http.parser.PayloadTooLargeException e) {
+             System.err.println("Payload too large: " + e.getMessage());
+             String response = "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+             try {
+                client.write(ByteBuffer.wrap(response.getBytes()));
+             } catch (IOException io) {
+                System.err.println(io);
+             }
+             closeConnection(key);
         } catch (http.parser.PayloadTooLargeException e) {
              System.err.println("Payload too large: " + e.getMessage());
              String response = "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";

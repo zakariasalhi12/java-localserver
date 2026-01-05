@@ -1,0 +1,12 @@
+http/RequestParserManualTest.class
+server/XSSTest.class
+config/ReproduceConfigError.class
+server/TestEmptyConfig.class
+server/ConfigValidationTest.class
+server/SecurityTest.class
+http/ReproduceUserError.class
+server/BootstrapArchitectureTest.class
+server/MethodHandlingTest.class
+server/KeepAliveIntegrationTest.class
+http/parser/RequestParserBodyLimitTest.class
+server/RoutingIntegrationTest.class
