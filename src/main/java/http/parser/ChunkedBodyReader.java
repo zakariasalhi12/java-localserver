@@ -19,6 +19,13 @@ public class ChunkedBodyReader implements BodyReader {
     private final ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
     // Buffer to hold line characters until we find CRLF
     private final ByteArrayOutputStream lineBuffer = new ByteArrayOutputStream();
+    
+    private final long maxBodySize;
+    private long totalBytesRead = 0;
+
+    public ChunkedBodyReader(long maxBodySize) {
+        this.maxBodySize = maxBodySize;
+    }
 
     @Override
     public boolean process(ByteBuffer buffer) {
@@ -43,19 +50,6 @@ public class ChunkedBodyReader implements BodyReader {
                             bytesReadInChunk = 0;
                             
                             if (currentChunkSize == 0) {
-                                // Parse trailers if we wanted, for now just expect empty line (CRLF)
-                                // Actually protocol says: 0 CRLF [Headers] CRLF.
-                                // We'll just switch to a state to consume final CRLF.
-                                // Reuse READING_SIZE logic? No, let's treat it as reading final CRLF.
-                                // Simple approach: read one more blank line.
-                                state = State.READING_CRLF_AFTER_DATA; // Reusing this for trailing CRLF
-                                // But handle special case where 0 means end.
-                                // Let's just consume the trailers until empty line?
-                                // For simplicity: Read next line, if empty, finished.
-                                // Actually, standard flow: 
-                                // (chunk-size CRLF chunk-data CRLF) ... 0 CRLF header-field CRLF ... CRLF
-                                // Let's simplify: after 0, assume we just need to consume everything until double CRLF or just valid end.
-                                // Minimal viable: expect one CRLF after 0 and done.
                                 state = State.READING_CRLF_AFTER_DATA; // Expect final CRLF
                                 return process(buffer); // Recurse to handle immediatelly if buffer has data
                             } else {
@@ -74,10 +68,16 @@ public class ChunkedBodyReader implements BodyReader {
                     int available = buffer.remaining();
                     int toRead = Math.min(available, needed);
                     
+                    // Check limit
+                    if (totalBytesRead + toRead > maxBodySize) {
+                        throw new PayloadTooLargeException("Chunked body too large: > " + maxBodySize);
+                    }
+                    
                     byte[] data = new byte[toRead];
                     buffer.get(data);
                     outputStream.write(data, 0, toRead);
                     bytesReadInChunk += toRead;
+                    totalBytesRead += toRead;
                     
                     if (bytesReadInChunk == currentChunkSize) {
                         state = State.READING_CRLF_AFTER_DATA;

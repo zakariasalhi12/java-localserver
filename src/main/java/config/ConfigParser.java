@@ -19,7 +19,14 @@ public class ConfigParser {
         List<ServerConfig> servers = new ArrayList<>();
         while (pos < tokens.size()) {
             if (match("server")) {
-                servers.add(parseServer());
+                try {
+                    ServerConfig sc = parseServer();
+                    ConfigValidator.validate(sc);
+                    servers.add(sc);
+                } catch (Exception e) {
+                    System.err.println("Error parsing server block: " + e.getMessage() + ". Skipping...");
+                    recover();
+                }
             } else {
                 throw new RuntimeException("Unexpected token at top level: " + peek().value);
             }
@@ -32,6 +39,16 @@ public class ConfigParser {
         }
         // servers.getFirst().SetIsDefault(true);
         return new AppConfig(servers);
+    }
+
+    private void recover() {
+        // Skip tokens until we find the next "server" keyword or EOF
+        while (pos < tokens.size()) {
+            if (tokens.get(pos).value.equals("server")) {
+                return;
+            }
+            pos++;
+        }
     }
 
     private ServerConfig parseServer() {

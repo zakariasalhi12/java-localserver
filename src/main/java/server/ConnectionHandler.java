@@ -8,9 +8,9 @@ public class ConnectionHandler {
     private final RequestParser parser;
     private long lastAccessedTime;
 
-    public ConnectionHandler(SocketChannel channel) {
+    public ConnectionHandler(SocketChannel channel, RequestParser.BodySizeResolver bodySizeResolver) {
         this.channel = channel;
-        this.parser = new RequestParser();
+        this.parser = new RequestParser(bodySizeResolver);
         this.lastAccessedTime = System.currentTimeMillis();
     }
 

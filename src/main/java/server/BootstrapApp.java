@@ -44,14 +44,7 @@ public class BootstrapApp {
         Set<Integer> portsBound = new HashSet<>();
 
         for (config.ServerConfig sc : config.getServers()) {
-            try {
-                ConfigValidator.validate(sc);
-            } catch (IllegalArgumentException e) {
-                System.err.println("Skipping invalid server configuration: " + e.getMessage()); // Log reason
-                continue; // Skip this server block
-            }
-      
-            Server logicalServer = new Server(sc.getHost() , sc.getServerName());
+            Server logicalServer = new Server(sc.getHost() , sc.getServerName(), sc.getClientMaxBodySize());
             addServer(logicalServer);
             
             // Register Routes from Config
@@ -77,6 +70,10 @@ public class BootstrapApp {
                 System.out.println("Listening on port " + port);
                 portsBound.add(port);
             }
+        }
+        
+        if (servers.isEmpty()) {
+            throw new RuntimeException("no valid servers");
         }
         
         System.out.println("Registered hosts: " + hostMap.keySet());
@@ -110,7 +107,16 @@ public class BootstrapApp {
         ServerSocketChannel ssc = (ServerSocketChannel) key.channel();
         SocketChannel client = ssc.accept();
         client.configureBlocking(false);
-        ConnectionHandler handler = new ConnectionHandler(client);
+        
+        http.parser.RequestParser.BodySizeResolver resolver = (host) -> {
+            Server server = hostMap.getOrDefault(host, defaultServer);
+             if (server == null && !hostMap.isEmpty()) {
+                 server = hostMap.values().iterator().next();
+             }
+             return server != null ? server.getClientMaxBodySize() : 1_048_576; // Default to 1MB if anything goes wrong
+        };
+        
+        ConnectionHandler handler = new ConnectionHandler(client, resolver);
         client.register(selector, SelectionKey.OP_READ, handler);
         System.out.println("Accepted: " + client.getRemoteAddress());
     }
@@ -147,6 +153,15 @@ public class BootstrapApp {
                     }
                 }
             }
+        } catch (http.parser.PayloadTooLargeException e) {
+             System.err.println("Payload too large: " + e.getMessage());
+             String response = "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+             try {
+                client.write(ByteBuffer.wrap(response.getBytes()));
+             } catch (IOException io) {
+                System.err.println(io);
+             }
+             closeConnection(key);
         } catch (IOException e) {
             e.printStackTrace();
             closeConnection(key);
@@ -157,8 +172,6 @@ public class BootstrapApp {
         // Host matching
         String hostHeader = req.getHeader("Host");
         String hostname = hostHeader != null ? hostHeader.split(":")[0] : "";
-        System.out.println(hostname);
-        System.out.println(defaultServer.getServerName());
         Server server = hostMap.getOrDefault(hostname, defaultServer);
         if (server == null && !hostMap.isEmpty()) {
             server = hostMap.values().iterator().next(); // Fallback to first

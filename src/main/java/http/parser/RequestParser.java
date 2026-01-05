@@ -30,6 +30,19 @@ public class RequestParser {
     // Result
     private Request request;
 
+    // Body Size Resolver Interface
+    @FunctionalInterface
+    public interface BodySizeResolver {
+        long getMaxBodySize(String host);
+    }
+
+    private final BodySizeResolver bodySizeResolver;
+
+    // Constructors
+    public RequestParser(BodySizeResolver bodySizeResolver) {
+        this.bodySizeResolver = bodySizeResolver;
+    }
+
     /**
      * Parses data from the buffer incrementally.
      * @param buffer The buffer containing incoming data.
@@ -133,20 +146,24 @@ public class RequestParser {
     }
 
     private void prepareBodyReader() {
+        String hostHeader = headers.get("host");
+        String host = hostHeader != null ? hostHeader.split(":")[0].trim() : "";
+        long maxBodySize = bodySizeResolver.getMaxBodySize(host);
+
         if (headers.containsKey("transfer-encoding") && 
             "chunked".equalsIgnoreCase(headers.get("transfer-encoding"))) {
-            bodyReader = new ChunkedBodyReader();
+            bodyReader = new ChunkedBodyReader(maxBodySize);
         } else if (headers.containsKey("content-length")) {
             try {
-                int length = Integer.parseInt(headers.get("content-length"));
-                bodyReader = new FixedLengthReader(length);
+                long length = Long.parseLong(headers.get("content-length"));
+                if (length > maxBodySize) {
+                    throw new PayloadTooLargeException("Request body too large: " + length + " > " + maxBodySize);
+                }
+                bodyReader = new FixedLengthReader((int) length);
             } catch (NumberFormatException e) {
                  throw new IllegalArgumentException("Invalid Content-Length");
             }
         } else {
-             // No body indicator. For GET/HEAD usually 0.
-             // For POST without length? Assume 0 or Connection close?
-             // LocalServer: assume 0.
              bodyReader = new FixedLengthReader(0);
         }
     }
