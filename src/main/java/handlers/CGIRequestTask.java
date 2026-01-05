@@ -16,6 +16,7 @@ public class CGIRequestTask implements Runnable {
     private final SocketChannel client;
     private final RouteConfig config;
     private final Queue<ResponseTask> responseQueue;
+    private final http.HttpHandler fallbackHandler;
 
     private Process process;
     private final ByteArrayInputStream bodyInput;
@@ -24,11 +25,12 @@ public class CGIRequestTask implements Runnable {
     private enum State {WRITE_STDIN, READ_STDOUT, DONE}
     private State state = State.WRITE_STDIN;
 
-    public CGIRequestTask(Request request, SocketChannel client, Queue<ResponseTask> responseQueue, RouteConfig config) {
+    public CGIRequestTask(Request request, SocketChannel client, Queue<ResponseTask> responseQueue, RouteConfig config, http.HttpHandler fallbackHandler) {
         this.request = request;
         this.client = client;
         this.responseQueue = responseQueue;
         this.config = config;
+        this.fallbackHandler = fallbackHandler;
         this.bodyInput = new ByteArrayInputStream(request.getBody());
     }
 
@@ -71,6 +73,17 @@ public class CGIRequestTask implements Runnable {
 
         String interpreter = config.getCgiHandlers().get(extension);
         if (interpreter == null) {
+            if (fallbackHandler != null) {
+                // Execute fallback synchronously in this thread
+                Response res = new Response();
+                try {
+                    fallbackHandler.handle(request, res);
+                    responseQueue.add(new ResponseTask(client, res));
+                } catch (Exception e) {
+                    pushResponse(500, ("Fallback Error: " + e.getMessage()).getBytes());
+                }
+                return false;
+            }
             pushResponse(403, ("CGI not configured for extension: " + extension).getBytes());
             return false;
         }

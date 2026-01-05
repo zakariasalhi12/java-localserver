@@ -212,13 +212,13 @@ public class BootstrapApp {
             } else {
                 Response res = new Response();
                 handler.handle(req, res);
+                if (res.getStatus() >= 400 && res.getBody().length == 0) {
+                    sendError(client, res.getStatus(), server);
+                    return; 
+                }
                 client.write(ByteBuffer.wrap(res.toBytes()));
             }
             
-            if (res.getStatus() >= 400 && res.getBody().length == 0) {
-                 sendError(client, res.getStatus(), server);
-                 return; 
-            }
 
         } else {
             // No server found at all?

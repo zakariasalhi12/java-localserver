@@ -16,10 +16,11 @@ public class CGIHandler implements HttpHandler {
 
     public CGIHandler(RouteConfig config, HttpHandler fallbackHandler) {
         this.config = config;
+        this.fallbackHandler = fallbackHandler;
     }
 
     public void handleAsync(Request req, SocketChannel client, Queue<ResponseTask> responseQueue) {
-        CGIRequestTask task = new CGIRequestTask(req, client, responseQueue, config);
+        CGIRequestTask task = new CGIRequestTask(req, client, responseQueue, config, fallbackHandler);
         new Thread(task).start();
     }
 
