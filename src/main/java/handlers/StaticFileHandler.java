@@ -38,9 +38,18 @@ public class StaticFileHandler implements HttpHandler {
             relativePath = reqPath.substring(routePath.length());
         }
 
-        // Prevent directory traversal
-        if (relativePath.contains("..")) {
-            response.setStatus(403);
+        // Decode URL to handle encoded characters (e.g. %2e -> .)
+        try {
+            relativePath = java.net.URLDecoder.decode(relativePath, java.nio.charset.StandardCharsets.UTF_8.name());
+        } catch (IllegalArgumentException | java.io.UnsupportedEncodingException e) {
+             response.setStatus(400); // Bad Request
+             response.setBody("Bad Request".getBytes());
+             return;
+        }
+
+        // Sanitize
+        if (relativePath.indexOf('\0') != -1) {
+            response.setStatus(400); 
             return;
         }
 
@@ -50,13 +59,18 @@ public class StaticFileHandler implements HttpHandler {
             rootDir = "."; // Default?
         Path filePath = null;
         try{
+             // Remove leading slashes to prevent absolute path injection via Path.resolve
+             // And to ensure we join relative to root properly after decoding might have introduced new dashes/dots
+             while (relativePath.startsWith("/")) {
+                 relativePath = relativePath.substring(1);
+             }
+             
              filePath = resolveSafeRealPath(rootDir , relativePath);
         }catch (SecurityException e){
             response.setStatus(403);
-            response.setBody("Forbidden".getBytes());
+            response.setBody(e.getMessage().getBytes());
             return;
         }
-
         if (Files.isDirectory(filePath)) {
             // Handle Directory logic (only for GET usually, or POST/DELETE on folder?)
             // For POST, maybe create file inside? For now, keep existing logic for index
@@ -155,6 +169,7 @@ public class StaticFileHandler implements HttpHandler {
 
     private Path resolveSafeRealPath(String rootDir, String relativePath) throws IOException {
         Path rootPath = Paths.get(rootDir).toAbsolutePath().normalize();
+        
         Path resolvedPath = rootPath.resolve(relativePath).normalize();
 
         if (!resolvedPath.startsWith(rootPath)) {
