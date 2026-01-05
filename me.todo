@@ -1,7 +1,7 @@
-- permission static files
+-- permission static files
 - content lenght
 - miss configuration
 - port accuracy
-- xss injection
+-- xss injection
 - error handling
 - multipart form

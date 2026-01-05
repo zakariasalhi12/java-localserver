@@ -92,12 +92,13 @@ public class StaticFileHandler implements HttpHandler {
                     StringBuilder listing = new StringBuilder("<html><body><ul>");
                     Files.list(filePath).forEach(p -> {
                         String name = p.getFileName().toString();
+                        String escapedName = escapeHtml(name);
                         String path = request.getPath();
                         if (!path.endsWith("/")) {
                             path = path + "/";
                         }
-
-                        listing.append("<li><a href=\"").append(path + name).append("\">").append(name)
+                        
+                        listing.append("<li><a href=\"").append(path + escapedName).append("\">").append(escapedName)
                                 .append("</a></li>");
                     });
                     listing.append("</ul></body></html>");
@@ -108,15 +109,19 @@ public class StaticFileHandler implements HttpHandler {
                     response.setStatus(403);
                     return;
                 }
-            } else {
+            }else{
+                
             }
+        }
+        
+
             // If POST/DELETE on directory without index found, we might want to fail or
             // proceed?
             // Usually DELETE folder requires recursive or specific handling.
             // Let's assume user targets specific files for POST/DELETE mostly.
             // If POST to dir, maybe store with random name?
             // Simplification: Require filename in path for POST/DELETE.
-        }
+
 
         switch (request.getMethod()) {
             case GET:
@@ -165,6 +170,23 @@ public class StaticFileHandler implements HttpHandler {
                 response.setStatus(405);
                 break;
         }
+    }
+
+    private String escapeHtml(String s) {
+        if (s == null) return null;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '<': sb.append("&lt;"); break;
+                case '>': sb.append("&gt;"); break;
+                case '&': sb.append("&amp;"); break;
+                case '"': sb.append("&quot;"); break;
+                case '\'': sb.append("&#39;"); break;
+                default: sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     private Path resolveSafeRealPath(String rootDir, String relativePath) throws IOException {
