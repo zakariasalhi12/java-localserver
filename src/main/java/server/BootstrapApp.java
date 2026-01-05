@@ -19,7 +19,7 @@ public class BootstrapApp {
     private final Map<String, Server> hostMap = new HashMap<>(); // host -> Server
     private Server defaultServer;
     private final Queue<ResponseTask> responseQueue = new ConcurrentLinkedQueue<>();
-    
+
     // Connection tracking for timeouts
     private final long connectionTimeoutMs = 30000; // 30s timeout
 
@@ -46,7 +46,7 @@ public class BootstrapApp {
         Set<Integer> portsBound = new HashSet<>();
 
         for (config.ServerConfig sc : config.getServers()) {
-            Server logicalServer = new Server(sc.getHost() , sc.getServerName(), sc.getClientMaxBodySize());
+            Server logicalServer = new Server(sc.getHost(), sc.getServerName(), sc.getClientMaxBodySize());
             addServer(logicalServer);
 
             // Register Routes from Config
@@ -75,11 +75,11 @@ public class BootstrapApp {
                 portsBound.add(port);
             }
         }
-        
+
         if (servers.isEmpty()) {
             throw new RuntimeException("no valid servers");
         }
-        
+
         System.out.println("Registered hosts: " + hostMap.keySet());
 
         while (true) {
@@ -118,26 +118,17 @@ public class BootstrapApp {
         ServerSocketChannel ssc = (ServerSocketChannel) key.channel();
         SocketChannel client = ssc.accept();
         client.configureBlocking(false);
-        
+
         http.parser.RequestParser.BodySizeResolver resolver = (host) -> {
             Server server = hostMap.getOrDefault(host, defaultServer);
-             if (server == null && !hostMap.isEmpty()) {
-                 server = hostMap.values().iterator().next();
-             }
-             return server != null ? server.getClientMaxBodySize() : 1_048_576; // Default to 1MB if anything goes wrong
+            if (server == null && !hostMap.isEmpty()) {
+                server = hostMap.values().iterator().next();
+            }
+            return server != null ? server.getClientMaxBodySize() : 1_048_576; // Default to 1MB if anything goes wrong
         };
-        
+
         ConnectionHandler handler = new ConnectionHandler(client, resolver);
-        
-        http.parser.RequestParser.BodySizeResolver resolver = (host) -> {
-            Server server = hostMap.getOrDefault(host, defaultServer);
-             if (server == null && !hostMap.isEmpty()) {
-                 server = hostMap.values().iterator().next();
-             }
-             return server != null ? server.getClientMaxBodySize() : 1_048_576; // Default to 1MB if anything goes wrong
-        };
-        
-        ConnectionHandler handler = new ConnectionHandler(client, resolver);
+
         client.register(selector, SelectionKey.OP_READ, handler);
         System.out.println("Accepted: " + client.getRemoteAddress());
     }
@@ -175,23 +166,14 @@ public class BootstrapApp {
                 }
             }
         } catch (http.parser.PayloadTooLargeException e) {
-             System.err.println("Payload too large: " + e.getMessage());
-             String response = "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-             try {
+            System.err.println("Payload too large: " + e.getMessage());
+            String response = "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            try {
                 client.write(ByteBuffer.wrap(response.getBytes()));
-             } catch (IOException io) {
+            } catch (IOException io) {
                 System.err.println(io);
-             }
-             closeConnection(key);
-        } catch (http.parser.PayloadTooLargeException e) {
-             System.err.println("Payload too large: " + e.getMessage());
-             String response = "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-             try {
-                client.write(ByteBuffer.wrap(response.getBytes()));
-             } catch (IOException io) {
-                System.err.println(io);
-             }
-             closeConnection(key);
+            }
+            closeConnection(key);
         } catch (IOException e) {
             e.printStackTrace();
             closeConnection(key);
