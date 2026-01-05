@@ -1,6 +1,7 @@
 package server;
 
 import config.AppConfig;
+import config.ConfigValidator;
 import http.Request;
 import http.Response;
 import http.HttpHandler;
@@ -43,6 +44,12 @@ public class BootstrapApp {
         Set<Integer> portsBound = new HashSet<>();
 
         for (config.ServerConfig sc : config.getServers()) {
+            try {
+                ConfigValidator.validate(sc);
+            } catch (IllegalArgumentException e) {
+                System.err.println("Skipping invalid server configuration: " + e.getMessage()); // Log reason
+                continue; // Skip this server block
+            }
       
             Server logicalServer = new Server(sc.getHost() , sc.getServerName());
             addServer(logicalServer);

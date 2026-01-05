@@ -20,7 +20,7 @@ public class Router {
         // Longest Prefix Match
         String bestMatch = null;
         for (String routePath : routes.keySet()) {
-            System.out.println("route1:  " + routePath + "\n vs path:  " + path);
+            // System.out.println("route1:  " + routePath + "\n vs path:  " + path);
             if (path.startsWith(routePath)) {
                 if (bestMatch == null || routePath.length() > bestMatch.length()) {
                     bestMatch = routePath;

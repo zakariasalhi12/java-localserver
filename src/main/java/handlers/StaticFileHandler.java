@@ -55,8 +55,12 @@ public class StaticFileHandler implements HttpHandler {
 
         // Combine with root
         String rootDir = config.getRoot();
-        if (rootDir == null)
-            rootDir = "."; // Default?
+        if (rootDir.isEmpty()){
+            response.setStatus(500); // Bad Request
+            response.setBody("Internal server Error".getBytes());
+            return;
+        }
+        
         Path filePath = null;
         try{
              // Remove leading slashes to prevent absolute path injection via Path.resolve
