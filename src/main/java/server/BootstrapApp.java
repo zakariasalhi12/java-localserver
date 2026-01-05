@@ -158,7 +158,7 @@ public class BootstrapApp {
 
             if (r > 0) {
                 buffer.flip();
-                if (handler.getParser().parse(buffer)) {
+                while (handler.getParser().parse(buffer)) {
                     // Request full
                     http.Request req = handler.getParser().getRequest();
                     handleRequest(req, client);
@@ -172,6 +172,7 @@ public class BootstrapApp {
                     } else {
                         // Default Close (or HTTP/1.0 close)
                         closeConnection(key);
+                        return;
                     }
                 }
             }
@@ -207,7 +208,7 @@ public class BootstrapApp {
 
         if (server != null) {
             HttpHandler handler = server.getRouter().getHandler(req.getPath());
-            if (handler instanceof handlers.CGIHandler) {
+            if (handler instanceof handlers.CGIHandler && ((handlers.CGIHandler) handler).shouldHandleAsync(req)) {
                 ((handlers.CGIHandler) handler).handleAsync(req, client, responseQueue);
             } else {
                 Response res = new Response();

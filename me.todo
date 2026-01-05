@@ -5,4 +5,5 @@
 -- xss injection
 -- error handling
 - multipart form
-- no host name in a request
+-- no host name in a request
+- refresh connection

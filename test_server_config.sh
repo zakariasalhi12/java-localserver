@@ -25,7 +25,7 @@ echo "Sending Pipelined Requests to localhost:8080..."
     printf "4\r\n"
     printf "hell\r\n"
 
-    sleep 0.5
+    # sleep 0.5
 
     printf "8\r\n"
     printf "12345678\r\n"
@@ -39,17 +39,17 @@ echo "Sending Pipelined Requests to localhost:8080..."
     printf "Connection: keep-alive\r\n"
     printf "\r\n"
 
-    sleep 1
+    # sleep 1
     
-    # --- Request 2 ---
-    printf "GET /v1/index.json HTTP/1.1\r\n"
+    # --- Request 3 ---
+    printf "GET /api/v1/index.json HTTP/1.1\r\n"
     printf "Host: default\r\n"
     printf "Connection: keep-alive\r\n"
     printf "\r\n"
 
-    sleep 1
+    # sleep 1
     
-    # --- Request 2 ---
+    # --- Request 4 ---
     printf " /v1/index.json HTTP/1.1\r\n"
     printf "Host: default\r\n"
     printf "Connection: keep-alive\r\n"
