@@ -24,7 +24,7 @@ public class RequestParserManualTest {
         buffer.put(raw.getBytes(StandardCharsets.US_ASCII));
         buffer.flip(); // Prepare for reading
         
-        RequestParser parser = new RequestParser();
+        RequestParser parser = new RequestParser(h -> Long.MAX_VALUE);
         boolean finished = parser.parse(buffer);
         
         if (!finished) throw new RuntimeException("Should be finished");
@@ -51,7 +51,7 @@ public class RequestParserManualTest {
         buffer.put(raw.getBytes(StandardCharsets.US_ASCII));
         buffer.flip();
 
-        RequestParser parser = new RequestParser();
+        RequestParser parser = new RequestParser(h -> Long.MAX_VALUE);
         boolean finished = parser.parse(buffer);
         
         if (!finished) throw new RuntimeException("Should be finished");
@@ -79,7 +79,7 @@ public class RequestParserManualTest {
         buffer.put(raw.getBytes(StandardCharsets.US_ASCII));
         buffer.flip();
         
-        RequestParser parser = new RequestParser();
+        RequestParser parser = new RequestParser(h -> Long.MAX_VALUE);
         boolean finished = parser.parse(buffer);
 
         if (!finished) throw new RuntimeException("Should be finished");
@@ -103,7 +103,7 @@ public class RequestParserManualTest {
         String part2 = "localhost\r\nContent-Length: 5\r\n\r\nHe";
         String part3 = "llo";
         
-        RequestParser parser = new RequestParser();
+        RequestParser parser = new RequestParser(h -> Long.MAX_VALUE);
         
         // 1. Send Part 1
         ByteBuffer buf1 = ByteBuffer.wrap(part1.getBytes(StandardCharsets.US_ASCII));
@@ -138,7 +138,7 @@ public class RequestParserManualTest {
             "0\r\n\r\n"
         };
         
-        RequestParser parser = new RequestParser();
+        RequestParser parser = new RequestParser(h -> Long.MAX_VALUE);
         
         for (int i = 0; i < parts.length; i++) {
             ByteBuffer buf = ByteBuffer.wrap(parts[i].getBytes(StandardCharsets.US_ASCII));
@@ -172,7 +172,7 @@ public class RequestParserManualTest {
         String[] expectedBodies = new String[count];
         
         for (int i = 0; i < count; i++) {
-            parsers[i] = new RequestParser();
+            parsers[i] = new RequestParser(h -> Long.MAX_VALUE);
             String id = "Request-" + i;
             expectedBodies[i] = "Body-" + id;
             

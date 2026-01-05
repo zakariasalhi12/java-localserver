@@ -21,7 +21,7 @@ public class ReproduceUserError {
         
         String part5 = "0\r\n\r\n";
 
-        RequestParser parser = new RequestParser();
+        RequestParser parser = new RequestParser(h -> Long.MAX_VALUE);
         
         parser.parse(ByteBuffer.wrap(part1.getBytes(StandardCharsets.US_ASCII)));
         parser.parse(ByteBuffer.wrap(part2.getBytes(StandardCharsets.US_ASCII)));
