@@ -138,20 +138,65 @@ public class StaticFileHandler implements HttpHandler {
                 break;
 
             case POST:
-                // Simple Upload: Overwrite/Create file with body content
-                // Parent dir must exist?
-                if (!Files.exists(filePath.getParent())) {
-                    try {
-                        Files.createDirectories(filePath.getParent());
-                    } catch (IOException e) {
-                        response.setStatus(500);
+                if (!request.getParts().isEmpty()) {
+                    // Multipart Upload
+                    // Treat reqPath/filePath as the target directory
+                    if (Files.exists(filePath) && !Files.isDirectory(filePath)) {
+                        response.setStatus(409); // Conflict: Cannot upload into a file
                         return;
                     }
-                }
 
-                Files.write(filePath, request.getBody());
-                response.setStatus(201); // Created
-                response.setBody("File Created".getBytes());
+                    if (!Files.exists(filePath)) {
+                        try {
+                            Files.createDirectories(filePath);
+                        } catch (IOException e) {
+                            response.setStatus(500);
+                            return;
+                        }
+                    }
+
+                    int count = 0;
+                    StringBuilder msg = new StringBuilder("Files Created:\n");
+                    for (http.MultiPart part : request.getParts()) {
+                        String fname = part.getFilename();
+                        if (fname != null && !fname.isEmpty()) {
+                            // Basic sanitization
+                            if (fname.contains("..") || fname.contains("/") || fname.contains("\\")) {
+                                System.err.println("Skipping unsafe filename: " + fname);
+                                continue;
+                            }
+                            Path targetFile = filePath.resolve(fname);
+                            Files.write(targetFile, part.getBody());
+                            msg.append(fname).append("\n");
+                            count++;
+                        }
+                    }
+                    
+                    if (count > 0) {
+                        response.setStatus(201);
+                        response.setBody(msg.toString().getBytes());
+                    } else {
+                        // maybe just text fields?
+                        response.setStatus(200);
+                        response.setBody("No files to save.".getBytes());
+                    }
+
+                } else {
+                    // Simple Upload: Overwrite/Create file with body content
+                    // Parent dir must exist?
+                    if (!Files.exists(filePath.getParent())) {
+                        try {
+                            Files.createDirectories(filePath.getParent());
+                        } catch (IOException e) {
+                            response.setStatus(500);
+                            return;
+                        }
+                    }
+
+                    Files.write(filePath, request.getBody());
+                    response.setStatus(201); // Created
+                    response.setBody("File Created".getBytes());
+                }
                 break;
             case DELETE:
                 if (Files.exists(filePath)) {

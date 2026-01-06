@@ -182,13 +182,6 @@ public class BootstrapApp {
              closeConnection(key);
         } catch (http.parser.PayloadTooLargeException e) {
              System.err.println("Payload too large: " + e.getMessage());
-             Server server = (Server) key.attachment(); // This might be ConnectionHandler, need to check attachment type or resolve server
-             // Actually attachment is ConnectionHandler. handler.getResolver() ? 
-             // Logic to find server is inside handleRequest. 
-             // We can use default helper or resolve if we want custom 413 page logic here.
-             // Handler has no server reference yet? 
-             // For simplicity, we can try to resolve it using handler's resolver if possible, or just use sendError null server (default)
-             // But wait, key.attachment() is ConnectionHandler. 
              sendError((SocketChannel)key.channel(), 413, null); 
              closeConnection(key);
         } catch (IOException e) {

@@ -124,8 +124,28 @@ public class RequestParser {
                         // Construct request
                         HttpMethod httpMethod = HttpMethod.from(method);
                         byte[] body = bodyReader.getBody();
-                        
                         request = new Request(httpMethod, path, protocol.trim(), headers, body);
+                        
+                        String contentType = headers.get("content-type");
+                        if (contentType != null && contentType.toLowerCase().startsWith("multipart/form-data")) {
+                            String boundary = null;
+                            for (String param : contentType.split(";")) {
+                                param = param.trim();
+                                if (param.toLowerCase().startsWith("boundary=")) {
+                                    boundary = param.substring(9);
+                                    if (boundary.startsWith("\"") && boundary.endsWith("\"")) {
+                                        boundary = boundary.substring(1, boundary.length() - 1);
+                                    }
+                                    break;
+                                }
+                            }
+                            
+                            if (boundary != null) {
+                                MultipartParser multipartParser = new MultipartParser(boundary);
+                                request.setParts(multipartParser.parse(body));
+                            }
+                        }
+
                         return true;
                     } else {
                         return false;

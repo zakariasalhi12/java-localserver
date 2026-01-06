@@ -1,6 +1,8 @@
 package http;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 
@@ -12,6 +14,7 @@ public class Request {
     private String protocol;
     private Map<String, String> headers;
     private byte[] body;
+    private List<MultiPart> parts = new ArrayList<>();
 
     public Request(HttpMethod method, String path, String protocol,
                    Map<String, String> headers, byte[] body) {
@@ -39,6 +42,23 @@ public class Request {
         return headers.get(name.toLowerCase());
     }
     public byte[] getBody() { return body; }
+
+    public void setParts(List<MultiPart> parts) {
+        this.parts = parts;
+    }
+
+    public List<MultiPart> getParts() {
+        return parts;
+    }
+
+    public MultiPart getPart(String name) {
+        for (MultiPart part : parts) {
+            if (name.equals(part.getName())) {
+                return part;
+            }
+        }
+        return null;
+    }
     
     @Override
     public String toString() {
