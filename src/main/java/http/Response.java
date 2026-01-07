@@ -1,14 +1,17 @@
 package http;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public class Response {
     private String protocol = "HTTP/1.1"; // Default
     private int status = 200; // Default
     private String statusMessage = "OK"; // Default
-    private Map<String, String> headers = new LinkedHashMap<>();
+    private Map<String, List<String>> headers = new LinkedHashMap<>();
     private byte[] body = new byte[0]; // Default empty
 
     public Response() {
@@ -22,7 +25,11 @@ public class Response {
     }
 
     public void setHeader(String key, String value) {
-        headers.put(key, value);
+        if (headers.containsKey(key)) {
+            headers.get(key).add(value);
+        } else {
+            headers.put(key, new ArrayList<>(Arrays.asList(value)));
+        }
     }
     
     // Alias for compatibility/completeness
@@ -85,7 +92,7 @@ public class Response {
         return statusMessage;
     }
     
-    public Map<String, String> getHeaders() {
+    public Map<String, List<String>> getHeaders() {
         return headers;
     }
 
@@ -102,8 +109,13 @@ public class Response {
             sb.append("Content-Length: ").append(body.length).append("\r\n");
         }
         
-        for (Map.Entry<String, String> entry : headers.entrySet()) {
-            sb.append(entry.getKey()).append(": ").append(entry.getValue()).append("\r\n");
+        for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
+            for (String value : entry.getValue()) {
+                sb.append(entry.getKey())
+                  .append(": ")
+                  .append(value)
+                  .append("\r\n");
+            }
         }
         sb.append("\r\n");
         

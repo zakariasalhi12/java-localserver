@@ -3,6 +3,8 @@ import sys
 import time
 
 sys.stdout.write("Set-Cookie: sessionId=abc123\r\n")
+sys.stdout.write("Set-Cookie: sessionId1=abc123\r\n")
+
 sys.stdout.write("Content-Type: text/plain\r\n")
 sys.stdout.write("\r\n") 
 
