@@ -6,4 +6,4 @@
 -- error handling
 - multipart form
 -- no host name in a request
-- refresh connection
+- refresh connection //if request falied no need to close connection just free the buffer and consume all data in socketfile then still waiting  for more requets
