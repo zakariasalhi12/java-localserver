@@ -5,6 +5,8 @@ import http.HttpHandler;
 import http.HttpMethod;
 import http.Request;
 import http.Response;
+import http.context.FileResponseWriter;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,34 +43,34 @@ public class StaticFileHandler implements HttpHandler {
         try {
             relativePath = java.net.URLDecoder.decode(relativePath, java.nio.charset.StandardCharsets.UTF_8.name());
         } catch (IllegalArgumentException | java.io.UnsupportedEncodingException e) {
-             response.setStatus(400); // Bad Request
-             return;
+            response.setStatus(400); // Bad Request
+            return;
         }
 
         // Sanitize
         if (relativePath.indexOf('\0') != -1) {
-            response.setStatus(400); 
+            response.setStatus(400);
             return;
         }
 
         // Combine with root
         String rootDir = config.getRoot();
-        if (rootDir.isEmpty()){
+        if (rootDir.isEmpty()) {
             response.setStatus(500); // Bad Request
             return;
         }
-        
-        
+
         Path filePath = null;
-        try{
-             // Remove leading slashes to prevent absolute path injection via Path.resolve
-             // And to ensure we join relative to root properly after decoding might have introduced new dashes/dots
-             while (relativePath.startsWith("/")) {
-                 relativePath = relativePath.substring(1);
-             }
-             
-             filePath = resolveSafeRealPath(rootDir , relativePath);
-        }catch (SecurityException e){
+        try {
+            // Remove leading slashes to prevent absolute path injection via Path.resolve
+            // And to ensure we join relative to root properly after decoding might have
+            // introduced new dashes/dots
+            while (relativePath.startsWith("/")) {
+                relativePath = relativePath.substring(1);
+            }
+
+            filePath = resolveSafeRealPath(rootDir, relativePath);
+        } catch (SecurityException e) {
             response.setStatus(403);
             return;
         }
@@ -98,7 +100,7 @@ public class StaticFileHandler implements HttpHandler {
                         if (!path.endsWith("/")) {
                             path = path + "/";
                         }
-                        
+
                         listing.append("<li><a href=\"").append(path + escapedName).append("\">").append(escapedName)
                                 .append("</a></li>");
                     });
@@ -110,26 +112,26 @@ public class StaticFileHandler implements HttpHandler {
                     response.setStatus(403);
                     return;
                 }
-            }else{
-                
+            } else {
+
             }
         }
-        
 
-            // If POST/DELETE on directory without index found, we might want to fail or
-            // proceed?
-            // Usually DELETE folder requires recursive or specific handling.
-            // Let's assume user targets specific files for POST/DELETE mostly.
-            // If POST to dir, maybe store with random name?
-            // Simplification: Require filename in path for POST/DELETE.
-
+        // If POST/DELETE on directory without index found, we might want to fail or
+        // proceed?
+        // Usually DELETE folder requires recursive or specific handling.
+        // Let's assume user targets specific files for POST/DELETE mostly.
+        // If POST to dir, maybe store with random name?
+        // Simplification: Require filename in path for POST/DELETE.
 
         switch (request.getMethod()) {
             case GET:
                 if (Files.exists(filePath) && !Files.isDirectory(filePath)) {
-                    byte[] content = Files.readAllBytes(filePath);
+                    response.getHeaders().put("Content-Type",
+                            java.util.Collections.singletonList(Files.probeContentType(filePath)));
+                    response.getHeaders().put("Transfer-Encoding", java.util.Collections.singletonList("chunked"));
                     response.setStatus(200);
-                    response.setBody(content);
+                    response.setWriter(new FileResponseWriter(filePath));
                 } else {
                     response.setStatus(404);
                     // response.setBody("File Not Found".getBytes()); handled by error pages
@@ -171,7 +173,7 @@ public class StaticFileHandler implements HttpHandler {
                             count++;
                         }
                     }
-                    
+
                     if (count > 0) {
                         response.setStatus(201);
                         response.setBody(msg.toString().getBytes());
@@ -218,17 +220,29 @@ public class StaticFileHandler implements HttpHandler {
     }
 
     private String escapeHtml(String s) {
-        if (s == null) return null;
+        if (s == null)
+            return null;
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             switch (c) {
-                case '<': sb.append("&lt;"); break;
-                case '>': sb.append("&gt;"); break;
-                case '&': sb.append("&amp;"); break;
-                case '"': sb.append("&quot;"); break;
-                case '\'': sb.append("&#39;"); break;
-                default: sb.append(c);
+                case '<':
+                    sb.append("&lt;");
+                    break;
+                case '>':
+                    sb.append("&gt;");
+                    break;
+                case '&':
+                    sb.append("&amp;");
+                    break;
+                case '"':
+                    sb.append("&quot;");
+                    break;
+                case '\'':
+                    sb.append("&#39;");
+                    break;
+                default:
+                    sb.append(c);
             }
         }
         return sb.toString();
@@ -236,7 +250,7 @@ public class StaticFileHandler implements HttpHandler {
 
     private Path resolveSafeRealPath(String rootDir, String relativePath) throws IOException {
         Path rootPath = Paths.get(rootDir).toAbsolutePath().normalize();
-        
+
         Path resolvedPath = rootPath.resolve(relativePath).normalize();
 
         if (!resolvedPath.startsWith(rootPath)) {
