@@ -1,22 +1,22 @@
 package http;
 
-import java.nio.ByteBuffer;
-import java.util.HashMap;
+import config.RouteConfig;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class Router {
-    private final Map<String, HttpHandler> routes = new HashMap<>();
+    private final Map<String, RouteConfig> routes = new LinkedHashMap<>();
 
-    public void addRoute(String path, HttpHandler handler) {
-        routes.put(path, handler);
+    public void addRoute(String path, RouteConfig config) {
+        routes.put(path, config);
     }
 
-    public HttpHandler getHandler(String path) {
+    public RouteConfig getRouteConfig(String path) {
         // Exact match
         if (routes.containsKey(path)) {
             return routes.get(path);
         }
-        
+
         // Longest Prefix Match
         String bestMatch = null;
         for (String routePath : routes.keySet()) {
@@ -26,19 +26,11 @@ public class Router {
                 }
             }
         }
-        
+
         if (bestMatch != null) {
             return routes.get(bestMatch);
         }
 
-        return new NotFoundHandler();
-    }
-
-    // Default 404 handler
-    public static class NotFoundHandler implements HttpHandler {
-        @Override
-        public void handle(Request request, Response response) {
-            response.setStatus(404);
-        }
+        return null;
     }
 }

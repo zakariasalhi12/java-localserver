@@ -1,0 +1,104 @@
+package server;
+
+import config.RouteConfig;
+import http.Request;
+import http.parser.RequestParser;
+import ResponseWriter.ResponseWriter;
+import ResponseWriter.FileResponseWriter;
+import ResponseWriter.CGIResponseWriter;
+import ResponseWriter.MemoryResponseWriter;
+
+import java.io.IOException;
+import java.nio.channels.SocketChannel;
+
+public class ClientContext {
+    private final SocketChannel channel;
+    private final RequestParser parser;
+    private final java.util.Queue<ResponseWriter> responseQueue = new java.util.LinkedList<>();
+    private final Server server; // Reference to server to access Router
+    private long lastAccessedTime;
+
+    public ClientContext(SocketChannel channel, RequestParser.BodySizeResolver bodySizeResolver, Server server) {
+        this.channel = channel;
+        this.parser = new RequestParser(bodySizeResolver);
+        this.lastAccessedTime = System.currentTimeMillis();
+        this.server = server;
+    }
+
+    public SocketChannel getChannel() {
+        return channel;
+    }
+
+    public RequestParser getParser() {
+        return parser;
+    }
+
+    public ResponseWriter getCurrentResponseWriter() {
+        return responseQueue.peek();
+    }
+
+    public void addResponseWriter(ResponseWriter responseWriter) {
+        this.responseQueue.add(responseWriter);
+    }
+
+    public boolean hasPendingResponses() {
+        return !responseQueue.isEmpty();
+    }
+
+    public void removeCurrentResponseWriter() {
+        responseQueue.poll();
+    }
+
+    public long getLastAccessedTime() {
+        return lastAccessedTime;
+    }
+
+    public void updateLastAccessedTime() {
+        this.lastAccessedTime = System.currentTimeMillis();
+    }
+
+    public void reset() {
+        this.parser.reset();
+    }
+
+    public void processRequest() throws IOException {
+        Request req = parser.getRequest();
+
+        RouteConfig config = server.getRouter().getRouteConfig(req.getPath());
+        System.out.println("DEBUG: Processing request for " + req.getPath() + " matched route: "
+                + (config != null ? config.getPath() : "null"));
+
+        if (config == null) {
+            // 404 Not Found
+            addResponseWriter(new MemoryResponseWriter("Not Found".getBytes(), 404));
+            return;
+        }
+
+        if (config.isRedirect()) {
+            MemoryResponseWriter mrw = new MemoryResponseWriter("Moved Permanently".getBytes(), 301);
+            mrw.setHeader("Location", config.getRedirectTarget());
+            addResponseWriter(mrw);
+            return;
+        }
+
+        // Detect if the request matches a configured CGI extension
+        boolean isCgi = false;
+        if (config.getCgiHandlers() != null && !config.getCgiHandlers().isEmpty()) {
+            String path = req.getPath();
+            for (String ext : config.getCgiHandlers().keySet()) {
+                if (path.endsWith(ext)) {
+                    isCgi = true;
+                    break;
+                }
+            }
+        }
+
+        if (isCgi) {
+            System.out.println("DEBUG: Creating CGIResponseWriter");
+            addResponseWriter(CGIResponseWriter.create(req, config));
+        } else {
+            System.out.println("DEBUG: Creating FileResponseWriter");
+            addResponseWriter(FileResponseWriter.create(req, config));
+        }
+    }
+}

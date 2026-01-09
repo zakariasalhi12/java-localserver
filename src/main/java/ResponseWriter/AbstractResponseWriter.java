@@ -1,0 +1,86 @@
+package ResponseWriter;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.ByteChannel;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public abstract class AbstractResponseWriter implements ResponseWriter {
+    protected int status = 200;
+    protected final Map<String, List<String>> headers = new LinkedHashMap<>();
+    protected boolean headersWritten = false;
+    protected ByteBuffer headerBuffer;
+
+    @Override
+    public int getStatus() {
+        return status;
+    }
+
+    public void addHeader(String key, String value) {
+        headers.computeIfAbsent(key, k -> new ArrayList<>()).add(value);
+    }
+
+    @Override
+    public void setHeader(String key, String value) {
+        List<String> vals = new ArrayList<>();
+        vals.add(value);
+        headers.put(key, vals);
+    }
+
+    @Override
+    public List<String> getHeader(String key) {
+        return headers.get(key);
+    }
+
+    protected void prepareHeaderBuffer() {
+        if (headerBuffer != null)
+            return;
+        StringBuilder sb = new StringBuilder();
+        sb.append("HTTP/1.1 ").append(status).append(" ").append(statusMessage(status)).append("\r\n");
+        for (Map.Entry<String, List<String>> e : headers.entrySet()) {
+            for (String val : e.getValue()) {
+                sb.append(e.getKey()).append(": ").append(val).append("\r\n");
+            }
+        }
+        sb.append("\r\n");
+        headerBuffer = ByteBuffer.wrap(sb.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private String statusMessage(int status) {
+        switch (status) {
+            case 200:
+                return "OK";
+            case 400:
+                return "Bad Request";
+            case 403:
+                return "Forbidden";
+            case 404:
+                return "Not Found";
+            case 405:
+                return "Method Not Allowed";
+            case 413:
+                return "Payload Too Large";
+            case 500:
+                return "Internal Server Error";
+            case 206:
+                return "Partial Content";
+            default:
+                return "Unknown";
+        }
+    }
+
+    protected boolean writeHeaders(ByteChannel channel) throws IOException {
+        prepareHeaderBuffer();
+        int attempt = channel.write(headerBuffer);
+
+        if (!headerBuffer.hasRemaining()) {
+            headersWritten = true;
+            return true;
+        }
+        return false;
+    }
+}

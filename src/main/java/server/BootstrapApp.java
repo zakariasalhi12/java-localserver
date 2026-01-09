@@ -1,16 +1,21 @@
 package server;
 
 import config.AppConfig;
-import config.ConfigValidator;
+import config.RouteConfig;
+import config.ServerConfig;
+
+import http.Request;
 import http.Response;
-import http.HttpHandler;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
 import java.nio.channels.*;
+import java.nio.channels.ClosedChannelException;
 import java.util.*;
-import java.util.concurrent.ConcurrentLinkedQueue;
+
+import ResponseWriter.ResponseWriter;
+import ResponseWriter.MemoryResponseWriter;
 
 public class BootstrapApp {
     private final AppConfig config;
@@ -18,7 +23,6 @@ public class BootstrapApp {
     private final List<Server> servers = new ArrayList<>();
     private final Map<String, Server> hostMap = new HashMap<>(); // host -> Server
     private Server defaultServer;
-    private final Queue<ResponseTask> responseQueue = new ConcurrentLinkedQueue<>();
 
     // Connection tracking for timeouts
     private final long connectionTimeoutMs = 30000; // 30s timeout
@@ -52,23 +56,19 @@ public class BootstrapApp {
                     if (java.nio.file.Files.exists(java.nio.file.Paths.get(entry.getValue()))) {
                         validErrorPages.put(entry.getKey(), entry.getValue());
                     } else {
-                        System.err.println("Warning: Error page for code " + entry.getKey() + " not found at " + entry.getValue() + ". Reverting to default.");
+                        System.err.println("Warning: Error page for code " + entry.getKey() + " not found at "
+                                + entry.getValue() + ". Reverting to default.");
                     }
                 }
             }
-            Server logicalServer = new Server(sc.getHost() , sc.getServerName(), sc.getClientMaxBodySize(), validErrorPages);
+            Server logicalServer = new Server(sc.getHost(), sc.getServerName(), sc.getClientMaxBodySize(),
+                    validErrorPages);
             addServer(logicalServer);
 
             // Register Routes from Config
             if (sc.getRoutes() != null) {
                 for (config.RouteConfig route : sc.getRoutes()) {
-                    if (route.isRedirect()) {
-                        logicalServer.getRouter().addRoute(route.getPath(), new handlers.RedirectHandler(route));
-                    } else if (route.getCgiHandlers() != null && !route.getCgiHandlers().isEmpty()) {
-                        logicalServer.getRouter().addRoute(route.getPath(), new handlers.CGIHandler(route, new handlers.StaticFileHandler(route)));
-                    } else {
-                        logicalServer.getRouter().addRoute(route.getPath(), new handlers.StaticFileHandler(route));
-                    }
+                    logicalServer.getRouter().addRoute(route.getPath(), route);
                 }
             }
 
@@ -78,8 +78,7 @@ public class BootstrapApp {
 
                 ServerSocketChannel serverChannel = ServerSocketChannel.open();
                 serverChannel.configureBlocking(false);
-                serverChannel.socket().bind(new InetSocketAddress("0.0.0.0", port)); // Bind all interfaces for
-                                                                                     // simplicity
+                serverChannel.socket().bind(new InetSocketAddress("0.0.0.0", port));
                 serverChannel.register(selector, SelectionKey.OP_ACCEPT);
                 System.out.println("Listening on port " + port);
                 portsBound.add(port);
@@ -94,14 +93,6 @@ public class BootstrapApp {
 
         while (true) {
             selector.select(1000);
-            while (!responseQueue.isEmpty()) {
-                ResponseTask task = responseQueue.poll();
-                try {
-                    task.client.write(ByteBuffer.wrap(task.response.toBytes()));
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
-            }
 
             checkTimeouts();
 
@@ -115,10 +106,17 @@ public class BootstrapApp {
                 if (!key.isValid())
                     continue;
 
-                if (key.isAcceptable()) {
-                    accept(key);
-                } else if (key.isReadable()) {
-                    read(key);
+                try {
+                    if (key.isAcceptable()) {
+                        accept(key);
+                    } else if (key.isReadable()) {
+                        read(key);
+                    } else if (key.isWritable()) {
+                        write(key);
+                    }
+                } catch (IOException e) {
+                    e.printStackTrace();
+                    closeConnection(key);
                 }
             }
         }
@@ -129,26 +127,31 @@ public class BootstrapApp {
         SocketChannel client = ssc.accept();
         client.configureBlocking(false);
 
+        // Resolve appropriate server configuration based on the connection
+        // Current implementation defaults to the primary server but establishes
+        // structure for future SNI or IP-based virtual host resolution.
         http.parser.RequestParser.BodySizeResolver resolver = (host) -> {
             Server server = hostMap.getOrDefault(host, defaultServer);
             if (server == null && !hostMap.isEmpty()) {
                 server = hostMap.values().iterator().next();
             }
-            return server != null ? server.getClientMaxBodySize() : 1_048_576; // Default to 1MB if anything goes wrong
+            return server != null ? server.getClientMaxBodySize() : 1_048_576;
         };
 
-        ConnectionHandler handler = new ConnectionHandler(client, resolver);
+        // Initialize client context with the default server reference.
+        // Specific host routing occurs post-request parsing.
+        ClientContext context = new ClientContext(client, resolver, defaultServer);
 
-        client.register(selector, SelectionKey.OP_READ, handler);
-        System.out.println("Accepted: " + client.getRemoteAddress());
+        client.register(selector, SelectionKey.OP_READ, context);
     }
 
     private void read(SelectionKey key) {
-        ConnectionHandler handler = (ConnectionHandler) key.attachment();
-        SocketChannel client = (SocketChannel) key.channel();
-        handler.updateLastAccessedTime();
+        ClientContext context = (ClientContext) key.attachment();
+        context.updateLastAccessedTime();
 
-        ByteBuffer buffer = ByteBuffer.allocate(8192); // Or reuse buffers
+        SocketChannel client = (SocketChannel) key.channel();
+        ByteBuffer buffer = ByteBuffer.allocate(8192);
+
         try {
             int r = client.read(buffer);
             if (r == -1) {
@@ -158,102 +161,74 @@ public class BootstrapApp {
 
             if (r > 0) {
                 buffer.flip();
-                while (handler.getParser().parse(buffer)) {
-                    // Request full
-                    http.Request req = handler.getParser().getRequest();
-                    handleRequest(req, client);
-
-                    // Keep-Alive Check
-                    String connection = req.getHeader("Connection");
-                    boolean keepAlive = "keep-alive".equalsIgnoreCase(connection);
-
-                    if (keepAlive) {
-                        handler.reset();
-                    } else {
-                        // Default Close (or HTTP/1.0 close)
-                        closeConnection(key);
-                        return;
+                while (context.getParser().parse(buffer)) {
+                    // Request fully parsed
+                    // Determine correct server based on Host header for virtual hosting
+                    http.Request req = context.getParser().getRequest();
+                    String hostVal = req.getHeader("Host");
+                    if (hostVal != null) {
+                        String hostname = hostVal.split(":")[0];
+                        Server specificServer = hostMap.get(hostname);
+                        if (specificServer != null) {
+                            // Future: Update context server reference here if vhosts are fully implemented
+                        }
                     }
+
+                    context.processRequest();
+                    context.getParser().reset(); // Reset parser for next request (keep-alive)
+                    client.register(selector, SelectionKey.OP_WRITE, context);
                 }
             }
-        } catch (http.parser.BadRequestException e) {
-             System.err.println("Bad Request: " + e.getMessage());
-             sendError((SocketChannel)key.channel(), 400, null);
-             closeConnection(key);
-        } catch (http.parser.PayloadTooLargeException e) {
-             System.err.println("Payload too large: " + e.getMessage());
-             sendError((SocketChannel)key.channel(), 413, null); 
-             closeConnection(key);
+        } catch (http.parser.BadRequestException | http.parser.PayloadTooLargeException e) {
+            System.err.println("Request Error: " + e.getMessage());
+            // Send error response
+            // We can manually set a MemoryResponseWriter
+            try {
+                context.addResponseWriter(new MemoryResponseWriter("Bad Request".getBytes(), 400));
+                client.register(selector, SelectionKey.OP_WRITE, context);
+            } catch (ClosedChannelException ex) {
+                closeConnection(key);
+            }
         } catch (IOException e) {
             e.printStackTrace();
             closeConnection(key);
         }
     }
 
-    private void handleRequest(http.Request req, SocketChannel client) throws IOException {
-        // Host matching
-        String hostHeader = req.getHeader("Host");
-        String hostname = hostHeader != null ? hostHeader.split(":")[0] : "";
-        Server server = hostMap.getOrDefault(hostname, defaultServer);
-        if (server == null && !hostMap.isEmpty()) {
-            server = hostMap.values().iterator().next(); // Fallback to first
-        }
+    private void write(SelectionKey key) {
+        ClientContext context = (ClientContext) key.attachment();
+        context.updateLastAccessedTime();
 
-        if (server != null) {
-            HttpHandler handler = server.getRouter().getHandler(req.getPath());
-            if (handler instanceof handlers.CGIHandler && ((handlers.CGIHandler) handler).shouldHandleAsync(req)) {
-                ((handlers.CGIHandler) handler).handleAsync(req, client, responseQueue);
-            } else {
-                Response res = new Response();
-                handler.handle(req, res);
-                if (res.getStatus() >= 400 && res.getBody().length == 0) {
-                    sendError(client, res.getStatus(), server);
-                    return; 
-                }
-                client.write(ByteBuffer.wrap(res.toBytes()));
-            }
-            
-
-        } else {
-            // No server found at all?
-             sendError(client, 500, null);
-        }
-    }
-    
-    private void sendError(SocketChannel client, int statusCode, Server server) {
-        String body = null;
-        if (server != null && server.getErrorPages().containsKey(statusCode)) {
-            try {
-                body = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(server.getErrorPages().get(statusCode))));
-            } catch (IOException e) {
-                System.err.println("Failed to read error page for " + statusCode + ": " + e.getMessage());
-            }
-        }
-        
-        if (body == null) {
-            body = http.DefaultErrorPages.getDefault(statusCode);
-        }
-        
-        String response = "HTTP/1.1 " + statusCode + " Error\r\n" +
-                          "Content-Type: text/html\r\n" +
-                          "Content-Length: " + body.getBytes().length + "\r\n" +
-                          "Connection: close\r\n" +
-                          "\r\n" +
-                          body;
         try {
-            client.write(ByteBuffer.wrap(response.getBytes()));
+            if (context.hasPendingResponses()) {
+                ResponseWriter writer = context.getCurrentResponseWriter();
+                boolean done = writer.write(context.getChannel());
+
+                if (done) {
+                    context.removeCurrentResponseWriter(); // Remove finished writer
+
+                    if (context.hasPendingResponses()) {
+                        // More responses to write (pipelining), stay in OP_WRITE
+                        context.getChannel().register(selector, SelectionKey.OP_WRITE, context);
+                    } else {
+                        // All responses sent. Switch back to OP_READ for Keep-Alive.
+                        context.getChannel().register(selector, SelectionKey.OP_READ, context);
+                    }
+                }
+            }
         } catch (IOException e) {
-            // ignore
+            e.printStackTrace();
+            closeConnection(key);
         }
     }
 
     private void checkTimeouts() {
         long now = System.currentTimeMillis();
         for (SelectionKey key : selector.keys()) {
-            if (key.isValid() && key.attachment() instanceof ConnectionHandler) {
-                ConnectionHandler handler = (ConnectionHandler) key.attachment();
-                if (now - handler.getLastAccessedTime() > connectionTimeoutMs) {
-                    System.out.println("Timing out connection: " + handler.getChannel());
+            if (key.isValid() && key.attachment() instanceof ClientContext) {
+                ClientContext ctx = (ClientContext) key.attachment();
+                if (now - ctx.getLastAccessedTime() > connectionTimeoutMs) {
+                    System.out.println("Timing out connection: " + ctx.getChannel());
                     closeConnection(key);
                 }
             }

@@ -5,8 +5,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-
-
 public class Request {
     private HttpMethod method;
     private String path;
@@ -16,32 +14,59 @@ public class Request {
     private byte[] body;
     private List<MultiPart> parts = new ArrayList<>();
 
+    public Map<String, String> getQueryParams() {
+        return this.queryParameters;
+    }
+
+    // Better idea: Store queryString in Request directly.
+    private String queryString;
+
+    // Changing constructor to not break things, but we need to update how we
+    // populat it.
+    // The previous constructor didn't take queryString.
+
+    // Let's modify Request constructor logic in place to extract query string from
+    // path passed in.
+
     public Request(HttpMethod method, String path, String protocol,
-                   Map<String, String> headers, byte[] body) {
+            Map<String, String> headers, byte[] body) {
 
         PathInfos pathInfos = PathInfos.extract(path);
         this.path = pathInfos.getPath();
         this.queryParameters = pathInfos.getQueryParams();
+        this.queryString = pathInfos.getQueryString();
 
-      
-        
         this.method = method;
         this.protocol = protocol;
         this.headers = headers;
         this.body = body;
     }
 
-
-    public HttpMethod getMethod() { return method; }
-    public String getPath() { return path; }
-    public Map<String,String> getQueryParams (){
-        return this.queryParameters;
+    public String getQueryString() {
+        return queryString != null ? queryString : "";
     }
-    public String getProtocol() { return protocol; }
+
+    public HttpMethod getMethod() {
+        return method;
+    }
+
+    // ... rest of getters
+    public String getPath() {
+        return path;
+    }
+
+    // ...
+    public String getProtocol() {
+        return protocol;
+    }
+
     public String getHeader(String name) {
         return headers.get(name.toLowerCase());
     }
-    public byte[] getBody() { return body; }
+
+    public byte[] getBody() {
+        return body;
+    }
 
     public void setParts(List<MultiPart> parts) {
         this.parts = parts;
@@ -59,7 +84,7 @@ public class Request {
         }
         return null;
     }
-    
+
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder();
@@ -77,14 +102,15 @@ public class Request {
     }
 }
 
-
 class PathInfos {
     private final String path;
     private final Map<String, String> queryParams;
+    private final String queryString;
 
-    private PathInfos(String path, Map<String, String> queryParams) {
+    private PathInfos(String path, Map<String, String> queryParams, String queryString) {
         this.path = path;
         this.queryParams = queryParams;
+        this.queryString = queryString;
     }
 
     public String getPath() {
@@ -95,21 +121,27 @@ class PathInfos {
         return queryParams;
     }
 
+    public String getQueryString() {
+        return queryString;
+    }
+
     public static PathInfos extract(String rawPath) {
         if (rawPath == null || rawPath.isEmpty()) {
-            return new PathInfos("/", Map.of());
+            return new PathInfos("/", Map.of(), "");
         }
 
         String path = rawPath;
         Map<String, String> params = new HashMap<>();
+        String queryString = "";
 
         int queryIndex = rawPath.indexOf('?');
         if (queryIndex != -1) {
             path = rawPath.substring(0, queryIndex);
-            String query = rawPath.substring(queryIndex + 1);
+            queryString = rawPath.substring(queryIndex + 1);
 
-            for (String pair : query.split("&")) {
-                if (pair.isEmpty()) continue;
+            for (String pair : queryString.split("&")) {
+                if (pair.isEmpty())
+                    continue;
 
                 String[] kv = pair.split("=", 2);
                 String key = kv[0];
@@ -118,6 +150,6 @@ class PathInfos {
             }
         }
 
-        return new PathInfos(path, params);
+        return new PathInfos(path, params, queryString);
     }
 }

@@ -17,9 +17,8 @@ except ValueError:
 
 post_body = sys.stdin.read(length) if length > 0 else ""
 
-sys.stdout.write("Content-Type: text/html\r\n\r\n")
-
-print(f"""
+sys.stdout.write("Content-Type: text/html\r\n")
+body = f"""
 <!DOCTYPE html>
 <html>
 <head>
@@ -32,4 +31,7 @@ print(f"""
     <p>POST body: {post_body}</p>
 </body>
 </html>
-""")
+"""
+sys.stdout.write(f"Content-Length: {len(body.encode('utf-8'))}\r\n\r\n")
+sys.stdout.write(body)
+sys.exit(0)

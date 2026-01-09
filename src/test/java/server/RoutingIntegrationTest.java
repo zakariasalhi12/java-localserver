@@ -3,7 +3,7 @@ package server;
 import config.AppConfig;
 import config.ServerConfig;
 import config.RouteConfig;
-import http.HttpHandler;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.Socket;
@@ -20,31 +20,29 @@ public class RoutingIntegrationTest {
         Path tempDir = Files.createTempDirectory("test-site");
         Path indexFile = tempDir.resolve("index.html");
         Files.write(indexFile, "<h1>Hello Config</h1>".getBytes(StandardCharsets.UTF_8));
-        
+
         // Config:
         // Route /static -> tempDir
         RouteConfig route = new RouteConfig(
-            "/static",
-            tempDir.toString(),
-            Collections.emptySet(), // methods (empty = allowed?)
-            false,
-            Arrays.asList("index.html"),
-            false, 0, null, Collections.emptyMap()
-        );
-        
+                "/static",
+                tempDir.toString(),
+                Collections.emptySet(), // methods (empty = allowed?)
+                false,
+                Arrays.asList("index.html"),
+                false, 0, null, Collections.emptyMap());
+
         ServerConfig sc = new ServerConfig(
-            "localhost",
-            Arrays.asList(8085),
-            "TestServer",
-            1024,
-            Collections.emptyMap(),
-            Arrays.asList(route),
-            true
-        );
-        
+                "localhost",
+                Arrays.asList(8085),
+                "TestServer",
+                1024,
+                Collections.emptyMap(),
+                Arrays.asList(route),
+                true);
+
         AppConfig config = new AppConfig(Arrays.asList(sc));
         BootstrapApp app = new BootstrapApp(config);
-        
+
         new Thread(() -> {
             try {
                 app.start();
@@ -52,13 +50,17 @@ public class RoutingIntegrationTest {
                 e.printStackTrace();
             }
         }).start();
-        
-        try { Thread.sleep(500); } catch (InterruptedException e) {}
-        
+
+        try {
+            Thread.sleep(500);
+        } catch (InterruptedException e) {
+        }
+
         // Test Request
         // GET /static/index.html
         try {
-            String response = sendRequest("localhost", 8085, "GET /static/index.html HTTP/1.1\r\nHost: localhost\r\n\r\n");
+            String response = sendRequest("localhost", 8085,
+                    "GET /static/index.html HTTP/1.1\r\nHost: localhost\r\n\r\n");
             if (response.contains("<h1>Hello Config</h1>")) {
                 System.out.println("Routing Test Passed");
             } else {
@@ -71,14 +73,15 @@ public class RoutingIntegrationTest {
             System.exit(0);
         }
     }
-    
+
     private static String sendRequest(String host, int port, String raw) throws IOException {
         try (Socket socket = new Socket(host, port)) {
             socket.getOutputStream().write(raw.getBytes(StandardCharsets.US_ASCII));
             InputStream in = socket.getInputStream();
             byte[] buf = new byte[8192];
             int n = in.read(buf);
-            if (n == -1) return "";
+            if (n == -1)
+                return "";
             return new String(buf, 0, n, StandardCharsets.US_ASCII);
         }
     }
