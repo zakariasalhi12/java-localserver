@@ -34,7 +34,7 @@ public class FileResponseWriter extends AbstractResponseWriter {
         this.bytesToServe = fileSize;
 
         // Parse Range Header
-        String rangeHeader = request.getHeader("Range");
+        String rangeHeader = (request != null) ? request.getHeader("Range") : null;
         if (rangeHeader != null && rangeHeader.startsWith("bytes=")) {
             String[] parts = rangeHeader.substring(6).split("-");
             try {
@@ -171,7 +171,7 @@ public class FileResponseWriter extends AbstractResponseWriter {
                     listing.append("</ul></body></html>");
                     return new MemoryResponseWriter(listing.toString().getBytes(), 200);
                 } else {
-                    return new MemoryResponseWriter("Forbidden".getBytes(), 403);
+                    throw new http.HttpError(403, "Forbidden");
                 }
             }
         }
@@ -181,13 +181,13 @@ public class FileResponseWriter extends AbstractResponseWriter {
                 if (Files.exists(filePath) && !Files.isDirectory(filePath)) {
                     return new FileResponseWriter(filePath, request);
                 } else {
-                    return new MemoryResponseWriter("Not Found".getBytes(), 404);
+                    throw new http.HttpError(404, "Not Found");
                 }
             case POST:
                 // Handle Upload logic from StaticFileHandler
                 if (!request.getParts().isEmpty()) {
                     if (Files.exists(filePath) && !Files.isDirectory(filePath)) {
-                        return new MemoryResponseWriter("Conflict".getBytes(), 409);
+                        throw new http.HttpError(409, "Conflict");
                     }
                     if (!Files.exists(filePath)) {
                         Files.createDirectories(filePath);
@@ -219,16 +219,16 @@ public class FileResponseWriter extends AbstractResponseWriter {
             case DELETE:
                 if (Files.exists(filePath)) {
                     if (Files.isDirectory(filePath)) {
-                        return new MemoryResponseWriter("Forbidden".getBytes(), 403);
+                        throw new http.HttpError(403, "Forbidden");
                     } else {
                         Files.delete(filePath);
                         return new MemoryResponseWriter("No Content".getBytes(), 204);
                     }
                 } else {
-                    return new MemoryResponseWriter("Not Found".getBytes(), 404);
+                    throw new http.HttpError(404, "Not Found");
                 }
             default:
-                return new MemoryResponseWriter("Method Not Allowed".getBytes(), 405);
+                throw new http.HttpError(405, "Method Not Allowed");
         }
     }
 

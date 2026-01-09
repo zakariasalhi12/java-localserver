@@ -20,6 +20,11 @@ public abstract class AbstractResponseWriter implements ResponseWriter {
         return status;
     }
 
+    @Override
+    public void setStatus(int status) {
+        this.status = status;
+    }
+
     public void addHeader(String key, String value) {
         headers.computeIfAbsent(key, k -> new ArrayList<>()).add(value);
     }

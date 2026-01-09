@@ -10,6 +10,8 @@ import ResponseWriter.MemoryResponseWriter;
 
 import java.io.IOException;
 import java.nio.channels.SocketChannel;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 
 public class ClientContext {
     private final SocketChannel channel;
@@ -62,43 +64,77 @@ public class ClientContext {
     }
 
     public void processRequest() throws IOException {
-        Request req = parser.getRequest();
+        try {
+            Request req = parser.getRequest();
 
-        RouteConfig config = server.getRouter().getRouteConfig(req.getPath());
-        System.out.println("DEBUG: Processing request for " + req.getPath() + " matched route: "
-                + (config != null ? config.getPath() : "null"));
+            RouteConfig config = server.getRouter().getRouteConfig(req.getPath());
+            System.out.println("DEBUG: Processing request for " + req.getPath() + " matched route: "
+                    + (config != null ? config.getPath() : "null"));
 
-        if (config == null) {
-            // 404 Not Found
-            addResponseWriter(new MemoryResponseWriter("Not Found".getBytes(), 404));
-            return;
+            if (config == null) {
+                sendError(404, "Not Found");
+                return;
+            }
+
+            // Check methods
+            if (!config.getMethods().contains(req.getMethod())) {
+                sendError(405, "Method Not Allowed");
+                return;
+            }
+
+            if (config.isRedirect()) {
+                MemoryResponseWriter mrw = new MemoryResponseWriter("Moved Permanently".getBytes(), 301);
+                mrw.setHeader("Location", config.getRedirectTarget());
+                addResponseWriter(mrw);
+                return;
+            }
+
+            // Detect if the request matches a configured CGI extension
+            boolean isCgi = false;
+            if (config.getCgiHandlers() != null && !config.getCgiHandlers().isEmpty()) {
+                String path = req.getPath();
+                for (String ext : config.getCgiHandlers().keySet()) {
+                    if (path.endsWith(ext)) {
+                        isCgi = true;
+                        break;
+                    }
+                }
+            }
+
+            if (isCgi) {
+                System.out.println("DEBUG: Creating CGIResponseWriter");
+                addResponseWriter(CGIResponseWriter.create(req, config));
+            } else {
+                System.out.println("DEBUG: Creating FileResponseWriter");
+                addResponseWriter(FileResponseWriter.create(req, config));
+            }
+        } catch (http.HttpError e) {
+            sendError(e.getStatusCode(), e.getMessage());
+        }
+    }
+
+    public void sendError(int statusCode, String defaultMessage) {
+        String errorPagePath = null;
+        if (server.getErrorPages() != null) {
+            errorPagePath = server.getErrorPages().get(statusCode);
         }
 
-        if (config.isRedirect()) {
-            MemoryResponseWriter mrw = new MemoryResponseWriter("Moved Permanently".getBytes(), 301);
-            mrw.setHeader("Location", config.getRedirectTarget());
-            addResponseWriter(mrw);
-            return;
-        }
+        if (errorPagePath != null) {
+            Path path = Paths.get(errorPagePath);
+            if (java.nio.file.Files.exists(path)) {
+                try {
+                    Request req = parser.getRequest();
+                    FileResponseWriter frw = new FileResponseWriter(path, req);
+                    frw.setStatus(statusCode);
+                    addResponseWriter(frw);
 
-        // Detect if the request matches a configured CGI extension
-        boolean isCgi = false;
-        if (config.getCgiHandlers() != null && !config.getCgiHandlers().isEmpty()) {
-            String path = req.getPath();
-            for (String ext : config.getCgiHandlers().keySet()) {
-                if (path.endsWith(ext)) {
-                    isCgi = true;
-                    break;
+                    return;
+                } catch (IOException e) {
+                    addResponseWriter(new MemoryResponseWriter(defaultMessage.getBytes(), statusCode));
                 }
             }
         }
 
-        if (isCgi) {
-            System.out.println("DEBUG: Creating CGIResponseWriter");
-            addResponseWriter(CGIResponseWriter.create(req, config));
-        } else {
-            System.out.println("DEBUG: Creating FileResponseWriter");
-            addResponseWriter(FileResponseWriter.create(req, config));
-        }
+        addResponseWriter(new MemoryResponseWriter(defaultMessage.getBytes(), statusCode));
     }
 }

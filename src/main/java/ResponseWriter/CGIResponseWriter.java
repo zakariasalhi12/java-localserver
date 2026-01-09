@@ -52,7 +52,7 @@ public class CGIResponseWriter extends AbstractResponseWriter {
         }
 
         if (!config.getCgiHandlers().containsKey(extension)) {
-            return new MemoryResponseWriter("CGI Not Configured".getBytes(), 500);
+            throw new http.HttpError(500, "CGI Not Configured for extension: " + extension);
         }
 
         String interpreter = config.getCgiHandlers().get(extension);

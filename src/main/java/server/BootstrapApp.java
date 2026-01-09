@@ -182,9 +182,11 @@ public class BootstrapApp {
         } catch (http.parser.BadRequestException | http.parser.PayloadTooLargeException e) {
             System.err.println("Request Error: " + e.getMessage());
             // Send error response
-            // We can manually set a MemoryResponseWriter
             try {
-                context.addResponseWriter(new MemoryResponseWriter("Bad Request".getBytes(), 400));
+                int status = (e instanceof http.parser.PayloadTooLargeException) ? 413 : 400;
+                String msg = (status == 413) ? "Payload Too Large" : "Bad Request";
+                context.sendError(status, msg);
+
                 client.register(selector, SelectionKey.OP_WRITE, context);
             } catch (ClosedChannelException ex) {
                 closeConnection(key);

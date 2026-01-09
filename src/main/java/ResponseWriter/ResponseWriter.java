@@ -9,6 +9,8 @@ public interface ResponseWriter {
 
     int getStatus();
 
+    void setStatus(int status);
+
     void setHeader(String key, String value);
 
     List<String> getHeader(String key);
