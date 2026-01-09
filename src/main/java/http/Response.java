@@ -52,6 +52,49 @@ public class Response {
         setHeader(key, value);
     }
 
+    /**
+     * Set a cookie in the response
+     * @param name The cookie name
+     * @param value The cookie value
+     */
+    public void setCookie(String name, String value) {
+        setCookie(name, value, null, null, -1, false, false);
+    }
+
+    /**
+     * Set a cookie in the response with additional options
+     * @param name The cookie name
+     * @param value The cookie value
+     * @param path The path for the cookie (null for default)
+     * @param domain The domain for the cookie (null for default)
+     * @param maxAge Maximum age in seconds (-1 for session cookie)
+     * @param httpOnly Whether the cookie is HTTP-only
+     * @param secure Whether the cookie requires HTTPS
+     */
+    public void setCookie(String name, String value, String path, String domain, 
+                         int maxAge, boolean httpOnly, boolean secure) {
+        StringBuilder cookieBuilder = new StringBuilder();
+        cookieBuilder.append(name).append("=").append(value);
+        
+        if (path != null) {
+            cookieBuilder.append("; Path=").append(path);
+        }
+        if (domain != null) {
+            cookieBuilder.append("; Domain=").append(domain);
+        }
+        if (maxAge >= 0) {
+            cookieBuilder.append("; Max-Age=").append(maxAge);
+        }
+        if (httpOnly) {
+            cookieBuilder.append("; HttpOnly");
+        }
+        if (secure) {
+            cookieBuilder.append("; Secure");
+        }
+        
+        setHeader("Set-Cookie", cookieBuilder.toString());
+    }
+
     public void setStatus(int status) {
         this.status = status;
         this.statusMessage = getReasonPhrase(status);

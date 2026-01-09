@@ -17,7 +17,6 @@ except ValueError:
 
 post_body = sys.stdin.read(length) if length > 0 else ""
 
-# Write CGI headers with proper CRLF format
 sys.stdout.write("Content-Type: text/html\r\n\r\n")
 
 print(f"""

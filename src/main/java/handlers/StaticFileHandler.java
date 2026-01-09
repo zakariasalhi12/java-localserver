@@ -1,17 +1,16 @@
 package handlers;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+
 import config.RouteConfig;
 import http.HttpHandler;
 import http.HttpMethod;
 import http.Request;
 import http.Response;
 import http.context.FileResponseWriter;
-
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.ByteBuffer;
 
 public class StaticFileHandler implements HttpHandler {
     private final RouteConfig config;
@@ -131,7 +130,7 @@ public class StaticFileHandler implements HttpHandler {
                             java.util.Collections.singletonList(Files.probeContentType(filePath)));
                     response.getHeaders().put("Transfer-Encoding", java.util.Collections.singletonList("chunked"));
                     response.setStatus(200);
-                    response.setWriter(new FileResponseWriter(filePath));
+                    response.setWriter(new FileResponseWriter(filePath, response));
                 } else {
                     response.setStatus(404);
                     // response.setBody("File Not Found".getBytes()); handled by error pages

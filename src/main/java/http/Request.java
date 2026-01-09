@@ -59,6 +59,75 @@ public class Request {
         }
         return null;
     }
+
+    /**
+     * Get a cookie value by name from the Cookie header
+     * @param name The cookie name
+     * @return The cookie value, or null if not found
+     */
+    public String getCookie(String name) {
+        String cookieHeader = getHeader("Cookie");
+        if (cookieHeader == null || cookieHeader.isEmpty()) {
+            return null;
+        }
+
+        // Parse cookies: "name1=value1; name2=value2; ..."
+        String[] cookies = cookieHeader.split(";");
+        for (String cookie : cookies) {
+            cookie = cookie.trim();
+            int eqIndex = cookie.indexOf('=');
+            if (eqIndex > 0) {
+                String cookieName = cookie.substring(0, eqIndex).trim();
+                if (name.equals(cookieName)) {
+                    String cookieValue = cookie.substring(eqIndex + 1).trim();
+                    return cookieValue;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Get all cookies from the request as a map
+     * @return Map of cookie name to cookie value
+     */
+    public Map<String, String> getAllCookies() {
+        Map<String, String> cookies = new HashMap<>();
+        String cookieHeader = getHeader("Cookie");
+        if (cookieHeader == null || cookieHeader.isEmpty()) {
+            return cookies;
+        }
+
+        // Parse cookies: "name1=value1; name2=value2; ..."
+        String[] cookiePairs = cookieHeader.split(";");
+        for (String cookie : cookiePairs) {
+            cookie = cookie.trim();
+            int eqIndex = cookie.indexOf('=');
+            if (eqIndex > 0) {
+                String cookieName = cookie.substring(0, eqIndex).trim();
+                String cookieValue = cookie.substring(eqIndex + 1).trim();
+                cookies.put(cookieName, cookieValue);
+            }
+        }
+        return cookies;
+    }
+
+    // Session support - set by BootstrapApp during request processing
+    private Session session;
+
+    /**
+     * Get the current session (set by session manager)
+     */
+    public Session getSession() {
+        return session;
+    }
+
+    /**
+     * Set the session for this request (internal use by session manager)
+     */
+    public void setSession(Session session) {
+        this.session = session;
+    }
     
     @Override
     public String toString() {

@@ -1,18 +1,27 @@
 package server;
 
-import config.AppConfig;
-import config.ConfigValidator;
-import http.Response;
-import http.context.ConnectionContext;
-import http.HttpHandler;
-import http.Request;
-
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.ByteBuffer;
-import java.nio.channels.*;
-import java.util.*;
+import java.nio.channels.SelectionKey;
+import java.nio.channels.Selector;
+import java.nio.channels.ServerSocketChannel;
+import java.nio.channels.SocketChannel;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
+
+import config.AppConfig;
+import http.HttpHandler;
+import http.Request;
+import http.Response;
+import http.context.ConnectionContext;
 
 public class BootstrapApp {
     private final AppConfig config;
@@ -21,6 +30,7 @@ public class BootstrapApp {
     private final Map<String, Server> hostMap = new HashMap<>(); // host -> Server
     private Server defaultServer;
     private final Queue<ResponseTask> responseQueue = new ConcurrentLinkedQueue<>();
+    private final http.SessionManager sessionManager = new http.SessionManager();
 
     // Connection tracking for timeouts
     private final long connectionTimeoutMs = 30000; // 30s timeout
@@ -179,6 +189,8 @@ public class BootstrapApp {
             }
 
         } catch (Exception e) {
+            System.err.println("Error in read(): " + e.getClass().getSimpleName() + ": " + e.getMessage());
+            e.printStackTrace();
             sendError(client, 400, null);
             close(ctx);
         }
@@ -211,10 +223,30 @@ public class BootstrapApp {
             return;
         }
 
+        // Handle session management
+        handleSession(req);
+
         HttpHandler handler = server.getRouter().getHandler(req.getPath());
+
+        // Check if this is a CGI request that needs async handling
+        if (handler instanceof handlers.CGIHandler && ((handlers.CGIHandler) handler).shouldHandleAsync(req)) {
+            // For async CGI, we'll handle session and cookies in the response task
+            ((handlers.CGIHandler) handler).handleAsync(req, ctx.channel, responseQueue);
+            // Don't call afterResponse here - CGI will handle it via responseQueue
+            return;
+        }
 
         Response res = new Response();
         handler.handle(req, res);
+        
+        // Preserve all cookies from request to response
+        preserveAllCookies(req, res);
+        
+        // Update session cookie in response
+        updateSessionCookie(req, res);
+        
+        // Increment counter in session (server-side)
+        incrementCounterInSession(req, res);
 
         if (res.isStreaming()) {
             ctx.responseWriter = res.getWriter();
@@ -224,6 +256,87 @@ public class BootstrapApp {
             ctx.channel.write(ByteBuffer.wrap(res.toBytes()));
             afterResponse(ctx);
         }
+    }
+
+    /**
+     * Handle session management - get or create session for request
+     */
+    private void handleSession(Request req) {
+        String sessionId = req.getCookie(sessionManager.getSessionCookieName());
+        http.Session session = null;
+
+        if (sessionId != null && !sessionId.isEmpty()) {
+            session = sessionManager.getSession(sessionId);
+        }
+
+        if (session == null) {
+            // Create new session
+            session = sessionManager.createSession();
+        }
+
+        // Attach session to request
+        req.setSession(session);
+    }
+
+    /**
+     * Preserve all cookies from request to response (except session cookie which is handled separately)
+     */
+    private void preserveAllCookies(Request req, Response res) {
+        Map<String, String> requestCookies = req.getAllCookies();
+        String sessionCookieName = sessionManager.getSessionCookieName();
+        
+        for (Map.Entry<String, String> entry : requestCookies.entrySet()) {
+            String cookieName = entry.getKey();
+            String cookieValue = entry.getValue();
+            
+            // Skip session cookie - it will be set separately with proper flags
+            if (!sessionCookieName.equals(cookieName)) {
+                // Preserve the cookie as-is
+                res.setCookie(cookieName, cookieValue);
+            }
+        }
+    }
+
+    /**
+     * Update session cookie in response
+     */
+    private void updateSessionCookie(Request req, Response res) {
+        http.Session session = req.getSession();
+        if (session != null) {
+            // Set session cookie with HttpOnly flag for security
+            res.setCookie(sessionManager.getSessionCookieName(), session.getSessionId(), 
+                         "/", null, -1, true, false);
+        }
+    }
+
+    /**
+     * Increments the counter stored in the session (server-side)
+     */
+    private void incrementCounterInSession(Request req, Response res) {
+        http.Session session = req.getSession();
+        if (session == null) {
+            return;
+        }
+
+        // Get current counter from session
+        Object counterObj = session.getAttribute("counter");
+        int counter = 0;
+
+        if (counterObj instanceof Integer) {
+            counter = (Integer) counterObj;
+        } else if (counterObj != null) {
+            try {
+                counter = Integer.parseInt(counterObj.toString());
+            } catch (NumberFormatException e) {
+                counter = 0;
+            }
+        }
+
+        // Increment counter
+        counter++;
+
+        // Store in session (server-side)
+        session.setAttribute("counter", counter);
     }
 
     private void write(ConnectionContext ctx) throws IOException {

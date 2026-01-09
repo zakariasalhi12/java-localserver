@@ -1,14 +1,19 @@
 package handlers;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.channels.SocketChannel;
+import java.util.Map;
+import java.util.Queue;
+
 import config.RouteConfig;
 import http.Request;
 import http.Response;
 import server.ResponseTask;
-
-import java.io.*;
-import java.nio.channels.SocketChannel;
-import java.util.Map;
-import java.util.Queue;
 
 public class CGIRequestTask implements Runnable {
 
@@ -78,6 +83,8 @@ public class CGIRequestTask implements Runnable {
                 Response res = new Response();
                 try {
                     fallbackHandler.handle(request, res);
+                    // Preserve cookies, update session, and increment counter after handling
+                    handleSessionAndCookies(res);
                     responseQueue.add(new ResponseTask(client, res));
                 } catch (Exception e) {
                     pushResponse(500, ("Fallback Error: " + e.getMessage()).getBytes());
@@ -144,6 +151,8 @@ public class CGIRequestTask implements Runnable {
 
         if (fullOutput.length == 0) {
             res.setStatus(200);
+            // Preserve cookies, update session, and increment counter
+            handleSessionAndCookies(res);
             responseQueue.add(new ResponseTask(client, res));
             return;
         }
@@ -181,13 +190,64 @@ public class CGIRequestTask implements Runnable {
             res.setBody(fullOutput);
         }
 
+        // Preserve cookies, update session, and increment counter for CGI responses
+        handleSessionAndCookies(res);
+
         responseQueue.add(new ResponseTask(client, res));
+    }
+
+    /**
+     * Handles session management, preserves all cookies, and increments counter in session
+     */
+    private void handleSessionAndCookies(Response res) {
+        // Preserve all cookies from request to response (except session cookie)
+        Map<String, String> requestCookies = request.getAllCookies();
+        String sessionCookieName = "JSESSIONID"; // SessionManager uses this
+        
+        for (Map.Entry<String, String> entry : requestCookies.entrySet()) {
+            String cookieName = entry.getKey();
+            String cookieValue = entry.getValue();
+            
+            // Skip session cookie - it will be set separately with proper flags
+            if (!sessionCookieName.equals(cookieName)) {
+                // Preserve the cookie as-is
+                res.setCookie(cookieName, cookieValue);
+            }
+        }
+        
+        // Update session cookie
+        http.Session session = request.getSession();
+        if (session != null) {
+            res.setCookie(sessionCookieName, session.getSessionId(), "/", null, -1, true, false);
+            
+            // Increment counter in session (server-side)
+            Object counterObj = session.getAttribute("counter");
+            int counter = 0;
+
+            if (counterObj instanceof Integer) {
+                counter = (Integer) counterObj;
+            } else if (counterObj != null) {
+                try {
+                    counter = Integer.parseInt(counterObj.toString());
+                } catch (NumberFormatException e) {
+                    counter = 0;
+                }
+            }
+
+            // Increment counter
+            counter++;
+
+            // Store in session (server-side)
+            session.setAttribute("counter", counter);
+        }
     }
 
     private void pushResponse(int code, byte[] body) {
         Response res = new Response();
         res.setStatus(code);
         res.setBody(body);
+        // Preserve cookies, update session, and increment counter even for error responses
+        handleSessionAndCookies(res);
         responseQueue.add(new ResponseTask(client, res));
         state = State.DONE;
     }
