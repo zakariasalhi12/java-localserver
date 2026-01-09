@@ -109,11 +109,15 @@ public class ClientContext {
                 addResponseWriter(FileResponseWriter.create(req, config));
             }
         } catch (http.HttpError e) {
-            sendError(e.getStatusCode(), e.getMessage());
+            sendError(e.getStatusCode(), e.getMessage(), e.getExtraDetail());
         }
     }
 
     public void sendError(int statusCode, String defaultMessage) {
+        sendError(statusCode, defaultMessage, null);
+    }
+
+    public void sendError(int statusCode, String defaultMessage, String extraDetail) {
         String errorPagePath = null;
         if (server.getErrorPages() != null) {
             errorPagePath = server.getErrorPages().get(statusCode);
@@ -130,11 +134,13 @@ public class ClientContext {
 
                     return;
                 } catch (IOException e) {
-                    addResponseWriter(new MemoryResponseWriter(defaultMessage.getBytes(), statusCode));
+                    addResponseWriter(new MemoryResponseWriter(
+                            http.DefaultErrorPages.getDefault(statusCode, extraDetail).getBytes(), statusCode));
                 }
             }
         }
 
-        addResponseWriter(new MemoryResponseWriter(defaultMessage.getBytes(), statusCode));
+        addResponseWriter(new MemoryResponseWriter(
+                http.DefaultErrorPages.getDefault(statusCode, extraDetail).getBytes(), statusCode));
     }
 }

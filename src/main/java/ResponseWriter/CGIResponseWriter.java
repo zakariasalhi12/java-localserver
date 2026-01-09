@@ -64,12 +64,21 @@ public class CGIResponseWriter extends AbstractResponseWriter {
         env.put("QUERY_STRING", req.getQueryString());
         // Add other CGI vars as needed
 
-        Process p = pb.start();
+        Process p;
+        try {
+            p = pb.start();
+        } catch (IOException e) {
+            throw new http.HttpError(500, "Internal Server Error", "Failed to start CGI process: " + e.getMessage());
+        }
 
         // Write body to stdin if POST
         if (req.getBody().length > 0) {
             try (OutputStream os = p.getOutputStream()) {
                 os.write(req.getBody());
+            } catch (IOException e) {
+                p.destroy();
+                throw new http.HttpError(500, "Internal Server Error",
+                        "Failed to write to CGI stdin: " + e.getMessage());
             }
         }
 

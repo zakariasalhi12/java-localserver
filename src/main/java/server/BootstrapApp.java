@@ -179,21 +179,23 @@ public class BootstrapApp {
                     client.register(selector, SelectionKey.OP_WRITE, context);
                 }
             }
-        } catch (http.parser.BadRequestException | http.parser.PayloadTooLargeException e) {
-            System.err.println("Request Error: " + e.getMessage());
-            // Send error response
+        } catch (http.HttpError e) {
+            System.err.println("HTTP Error: " + e.getStatusCode() + " - " + e.getMessage());
             try {
-                int status = (e instanceof http.parser.PayloadTooLargeException) ? 413 : 400;
-                String msg = (status == 413) ? "Payload Too Large" : "Bad Request";
-                context.sendError(status, msg);
-
+                context.sendError(e.getStatusCode(), e.getMessage(), e.getExtraDetail());
                 client.register(selector, SelectionKey.OP_WRITE, context);
             } catch (ClosedChannelException ex) {
                 closeConnection(key);
             }
-        } catch (IOException e) {
+        } catch (Exception e) {
+            System.err.println("Internal Server Error: " + e.getMessage());
             e.printStackTrace();
-            closeConnection(key);
+            try {
+                context.sendError(500, "Internal Server Error", e.getMessage());
+                client.register(selector, SelectionKey.OP_WRITE, context);
+            } catch (ClosedChannelException ex) {
+                closeConnection(key);
+            }
         }
     }
 

@@ -4,15 +4,12 @@ import http.HttpMethod;
 import http.Request;
 import config.RouteConfig;
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.channels.ByteChannel;
 import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
-import java.util.List;
 
 public class FileResponseWriter extends AbstractResponseWriter {
     private final Path filePath;
@@ -66,7 +63,7 @@ public class FileResponseWriter extends AbstractResponseWriter {
                     this.status = 200;
                 }
             } catch (NumberFormatException e) {
-                // Ignore invalid
+                throw new http.HttpError(416, "Range Not Satisfiable");
             }
         } else {
             this.status = 200;
@@ -75,7 +72,6 @@ public class FileResponseWriter extends AbstractResponseWriter {
         setHeader("Content-Length", String.valueOf(bytesToServe));
         setHeader("Content-Type", guessContentType(filePath));
 
-        // Enable Accept-Ranges
         setHeader("Accept-Ranges", "bytes");
     }
 
@@ -93,13 +89,15 @@ public class FileResponseWriter extends AbstractResponseWriter {
             return "image/jpeg";
         if (name.endsWith(".mp4"))
             return "video/mp4";
+        if (name.endsWith(".mp3"))
+            return "audio/mp3";
         return "application/octet-stream";
     }
 
     public static ResponseWriter create(Request request, RouteConfig config) throws IOException {
         if (config.getMethods() != null && !config.getMethods().isEmpty()) {
             if (!config.getMethods().contains(request.getMethod())) {
-                return new MemoryResponseWriter("Method Not Allowed".getBytes(), 405);
+                throw new http.HttpError(405, "Method Not Allowed");
             }
         }
 
@@ -114,16 +112,16 @@ public class FileResponseWriter extends AbstractResponseWriter {
         try {
             relativePath = java.net.URLDecoder.decode(relativePath, java.nio.charset.StandardCharsets.UTF_8.name());
         } catch (IllegalArgumentException | java.io.UnsupportedEncodingException e) {
-            return new MemoryResponseWriter("Bad Request".getBytes(), 400);
+            throw new http.HttpError(400, "Bad Request", "Invalid URL encoding");
         }
 
         if (relativePath.indexOf('\0') != -1) {
-            return new MemoryResponseWriter("Bad Request".getBytes(), 400);
+            throw new http.HttpError(400, "Bad Request", "Null character in path");
         }
 
         String rootDir = config.getRoot();
         if (rootDir.isEmpty()) {
-            return new MemoryResponseWriter("Server Error".getBytes(), 500);
+            throw new http.HttpError(500, "Server Error", "Root directory is not configured");
         }
 
         Path filePath;
@@ -138,7 +136,7 @@ public class FileResponseWriter extends AbstractResponseWriter {
             }
             filePath = resolvedPath;
         } catch (SecurityException e) {
-            return new MemoryResponseWriter("Forbidden".getBytes(), 403);
+            throw new http.HttpError(403, "Forbidden", e.getMessage());
         }
 
         if (Files.isDirectory(filePath)) {
@@ -208,7 +206,7 @@ public class FileResponseWriter extends AbstractResponseWriter {
                     if (count > 0)
                         return new MemoryResponseWriter(msg.toString().getBytes(), 201);
                     else
-                        return new MemoryResponseWriter("No files".getBytes(), 200);
+                        throw new http.HttpError(400, "Bad Request", "No files uploaded");
                 } else {
                     if (!Files.exists(filePath.getParent())) {
                         Files.createDirectories(filePath.getParent());
