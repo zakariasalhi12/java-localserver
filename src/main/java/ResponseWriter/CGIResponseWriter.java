@@ -44,6 +44,10 @@ public class CGIResponseWriter extends AbstractResponseWriter {
             relativePath = relativePath.substring(1);
 
         Path scriptPath = Paths.get(config.getRoot(), relativePath);
+        System.out.println(scriptPath);
+        if (!java.nio.file.Files.exists(scriptPath)) {
+            throw new IOException("No such file or directory");
+        }
 
         String extension = "";
         int i = scriptPath.toString().lastIndexOf('.');

@@ -34,7 +34,9 @@ public class BootstrapApp {
     public void addServer(Server server) {
         servers.add(server);
         hostMap.put(server.getServerName(), server);
-        if (defaultServer == null) {
+        if (server.getIsdefault()) {
+            defaultServer = server;
+        } else if (defaultServer == null) {
             defaultServer = server;
         }
     }
@@ -62,7 +64,7 @@ public class BootstrapApp {
                 }
             }
             Server logicalServer = new Server(sc.getHost(), sc.getServerName(), sc.getClientMaxBodySize(),
-                    validErrorPages);
+                    validErrorPages, sc.getIsDefault());
             addServer(logicalServer);
 
             // Register Routes from Config
@@ -137,7 +139,7 @@ public class BootstrapApp {
             }
             return server != null ? server.getClientMaxBodySize() : 1_048_576;
         };
-
+        System.out.println(defaultServer.getServerName());
         // Initialize client context with the default server reference.
         // Specific host routing occurs post-request parsing.
         ClientContext context = new ClientContext(client, resolver, defaultServer);

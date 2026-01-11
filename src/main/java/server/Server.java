@@ -7,18 +7,25 @@ public class Server {
     private final Router router;
     private final String ServerName;
     private final long clientMaxBodySize;
+    private final boolean IsDefault;
     private final java.util.Map<Integer, String> errorPages;
 
-    public Server(String host , String ServerName, long clientMaxBodySize, java.util.Map<Integer, String> errorPages) {
+    public Server(String host, String ServerName, long clientMaxBodySize, java.util.Map<Integer, String> errorPages,
+            boolean isDefault) {
         this.host = host;
         this.ServerName = ServerName;
         this.clientMaxBodySize = clientMaxBodySize;
         this.errorPages = errorPages != null ? errorPages : new java.util.HashMap<>();
         this.router = new Router();
+        this.IsDefault = isDefault;
     }
 
     public java.util.Map<Integer, String> getErrorPages() {
         return errorPages;
+    }
+
+    public boolean getIsdefault() {
+        return IsDefault;
     }
 
     public String getHost() {
@@ -29,10 +36,10 @@ public class Server {
         return router;
     }
 
-    public String getServerName(){
+    public String getServerName() {
         return ServerName;
     }
-    
+
     public long getClientMaxBodySize() {
         return clientMaxBodySize;
     }
