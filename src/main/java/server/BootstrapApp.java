@@ -64,7 +64,7 @@ public class BootstrapApp {
                 }
             }
             Server logicalServer = new Server(sc.getHost(), sc.getServerName(), sc.getClientMaxBodySize(),
-                    validErrorPages, sc.getIsDefault());
+                    validErrorPages, sc.getIsDefault(), sc.getPorts());
             addServer(logicalServer);
 
             // Register Routes from Config
@@ -129,21 +129,44 @@ public class BootstrapApp {
         SocketChannel client = ssc.accept();
         client.configureBlocking(false);
 
-        // Resolve appropriate server configuration based on the connection
-        // Current implementation defaults to the primary server but establishes
-        // structure for future SNI or IP-based virtual host resolution.
-        http.parser.RequestParser.BodySizeResolver resolver = (host) -> {
-            Server server = hostMap.getOrDefault(host, defaultServer);
-            if (server == null && !hostMap.isEmpty()) {
-                server = hostMap.values().iterator().next();
-            }
-            return server != null ? server.getClientMaxBodySize() : 1_048_576;
-        };
-        System.out.println(defaultServer.getServerName());
-        // Initialize client context with the default server reference.
-        // Specific host routing occurs post-request parsing.
-        ClientContext context = new ClientContext(client, resolver, defaultServer);
+        // Get the local port this connection was accepted on
+        int localPort = ((InetSocketAddress) client.getLocalAddress()).getPort();
 
+        // BodySizeResolver that matches both host and port strictly
+        http.parser.RequestParser.BodySizeResolver resolver = (host) -> {
+            // Try to find a server with matching host and port
+            for (Server server : servers) {
+                if (server.getServerName().equalsIgnoreCase(host) && server.getPorts().contains(localPort)) {
+                    return server.getClientMaxBodySize();
+                }
+            }
+            // If no strict match, fallback to default server if it listens on this port
+            if (defaultServer != null && defaultServer.getPorts().contains(localPort)) {
+                return defaultServer.getClientMaxBodySize();
+            }
+            // As a last resort, pick any server listening on this port
+            for (Server server : servers) {
+                if (server.getPorts().contains(localPort)) {
+                    return server.getClientMaxBodySize();
+                }
+            }
+            // Fallback to 1MB if nothing matches
+            return 1_048_576;
+        };
+
+        // Find the initial server for this connection (by port)
+        Server initialServer = null;
+        for (Server server : servers) {
+            if (server.getPorts().contains(localPort)) {
+                initialServer = server;
+                break;
+            }
+        }
+        if (initialServer == null) {
+            initialServer = defaultServer;
+        }
+
+        ClientContext context = new ClientContext(client, resolver, initialServer);
         client.register(selector, SelectionKey.OP_READ, context);
     }
 
@@ -170,10 +193,19 @@ public class BootstrapApp {
                     String hostVal = req.getHeader("Host");
                     if (hostVal != null) {
                         String hostname = hostVal.split(":")[0];
-                        Server specificServer = hostMap.get(hostname);
-                        if (specificServer != null) {
-                            // Future: Update context server reference here if vhosts are fully implemented
+                        int localPort = ((InetSocketAddress) client.getLocalAddress()).getPort();
+                        boolean isfound = false;
+                        // Try to find a precise match (Host + Port)
+                        for (Server server : servers) {
+                            if (server.getServerName().equalsIgnoreCase(hostname) &&
+                                    server.getPorts().contains(localPort)) {
+                                context.setServer(server);
+                                isfound = true;
+                                break;
+                            }
                         }
+                        if (!isfound)
+                            context.setServer(defaultServer);
                     }
 
                     context.processRequest();
@@ -208,7 +240,23 @@ public class BootstrapApp {
         try {
             if (context.hasPendingResponses()) {
                 ResponseWriter writer = context.getCurrentResponseWriter();
-                boolean done = writer.write(context.getChannel());
+                boolean done = false;
+                try {
+                    done = writer.write(context.getChannel());
+                } catch (http.HttpError e) {
+                    System.err.println("Error during write: " + e.getMessage());
+                    // If headers not written, we can send error page
+                    if (!writer.isHeadersWritten()) {
+                        context.removeCurrentResponseWriter();
+                        context.sendError(e.getStatusCode(), e.getMessage(), e.getExtraDetail());
+                        // Stay in OP_WRITE to send the new error response
+                        context.getChannel().register(selector, SelectionKey.OP_WRITE, context);
+                        return;
+                    } else {
+                        // Headers already sent, can't clearly report HTTP error. Close connection.
+                        throw e;
+                    }
+                }
 
                 if (done) {
                     context.removeCurrentResponseWriter(); // Remove finished writer
@@ -222,7 +270,7 @@ public class BootstrapApp {
                     }
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | http.HttpError e) {
             e.printStackTrace();
             closeConnection(key);
         }

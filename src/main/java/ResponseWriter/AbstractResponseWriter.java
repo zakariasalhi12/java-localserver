@@ -88,4 +88,9 @@ public abstract class AbstractResponseWriter implements ResponseWriter {
         }
         return false;
     }
+
+    @Override
+    public boolean isHeadersWritten() {
+        return headersWritten;
+    }
 }

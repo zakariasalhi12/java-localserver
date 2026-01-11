@@ -14,4 +14,6 @@ public interface ResponseWriter {
     void setHeader(String key, String value);
 
     List<String> getHeader(String key);
+
+    boolean isHeadersWritten();
 }

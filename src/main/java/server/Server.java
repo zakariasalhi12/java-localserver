@@ -1,5 +1,7 @@
 package server;
 
+import java.util.List;
+
 import http.Router;
 
 public class Server {
@@ -8,16 +10,18 @@ public class Server {
     private final String ServerName;
     private final long clientMaxBodySize;
     private final boolean IsDefault;
+    private final List<Integer> Ports;
     private final java.util.Map<Integer, String> errorPages;
 
     public Server(String host, String ServerName, long clientMaxBodySize, java.util.Map<Integer, String> errorPages,
-            boolean isDefault) {
+            boolean isDefault, List<Integer> Ports) {
         this.host = host;
         this.ServerName = ServerName;
         this.clientMaxBodySize = clientMaxBodySize;
         this.errorPages = errorPages != null ? errorPages : new java.util.HashMap<>();
         this.router = new Router();
         this.IsDefault = isDefault;
+        this.Ports = Ports;
     }
 
     public java.util.Map<Integer, String> getErrorPages() {
@@ -43,4 +47,9 @@ public class Server {
     public long getClientMaxBodySize() {
         return clientMaxBodySize;
     }
+
+    public List<Integer> getPorts() {
+        return this.Ports;
+    }
+
 }

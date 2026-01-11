@@ -17,13 +17,17 @@ public class ClientContext {
     private final SocketChannel channel;
     private final RequestParser parser;
     private final java.util.Queue<ResponseWriter> responseQueue = new java.util.LinkedList<>();
-    private final Server server; // Reference to server to access Router
+    private Server server; // Reference to server to access Router
     private long lastAccessedTime;
 
     public ClientContext(SocketChannel channel, RequestParser.BodySizeResolver bodySizeResolver, Server server) {
         this.channel = channel;
         this.parser = new RequestParser(bodySizeResolver);
         this.lastAccessedTime = System.currentTimeMillis();
+        this.server = server;
+    }
+
+    public void setServer(Server server) {
         this.server = server;
     }
 
