@@ -2,11 +2,14 @@ package server;
 
 import config.RouteConfig;
 import http.Request;
+import http.Session;
+import http.SessionManager;
 import http.parser.RequestParser;
 import ResponseWriter.ResponseWriter;
 import ResponseWriter.FileResponseWriter;
 import ResponseWriter.CGIResponseWriter;
 import ResponseWriter.MemoryResponseWriter;
+import ResponseWriter.AbstractResponseWriter;
 
 import java.io.IOException;
 import java.nio.channels.SocketChannel;
@@ -19,12 +22,15 @@ public class ClientContext {
     private final java.util.Queue<ResponseWriter> responseQueue = new java.util.LinkedList<>();
     private Server server; // Reference to server to access Router
     private long lastAccessedTime;
+    private final SessionManager sessionManager;
+    private Session currentSession;
 
-    public ClientContext(SocketChannel channel, RequestParser.BodySizeResolver bodySizeResolver, Server server) {
+    public ClientContext(SocketChannel channel, RequestParser.BodySizeResolver bodySizeResolver, Server server, SessionManager sessionManager) {
         this.channel = channel;
         this.parser = new RequestParser(bodySizeResolver);
         this.lastAccessedTime = System.currentTimeMillis();
         this.server = server;
+        this.sessionManager = sessionManager;
     }
 
     public void setServer(Server server) {
@@ -71,6 +77,9 @@ public class ClientContext {
         try {
             Request req = parser.getRequest();
             
+            // Handle session management
+            handleSession(req);
+            
             RouteConfig config = server.getRouter().getRouteConfig(req.getPath());
             System.out.println("DEBUG: Processing request for " + req.getPath() + " matched route: "
                     + (config != null ? config.getPath() : "null"));
@@ -90,10 +99,10 @@ public class ClientContext {
                 MemoryResponseWriter mrw = new MemoryResponseWriter("Moved Permanently".getBytes(), 301);
                 mrw.setHeader("Location", config.getRedirectTarget());
                 addResponseWriter(mrw);
+                setSessionCookie(mrw);
                 return;
             }
 
-            // Detect if the request matches a configured CGI extension
             boolean isCgi = false;
             if (config.getCgiHandlers() != null && !config.getCgiHandlers().isEmpty()) {
                 String path = req.getPath();
@@ -105,16 +114,44 @@ public class ClientContext {
                 }
             }
 
+            ResponseWriter writer;
             if (isCgi) {
                 System.out.println("DEBUG: Creating CGIResponseWriter");
-                addResponseWriter(CGIResponseWriter.create(req, config));
+                writer = CGIResponseWriter.create(req, config);
             } else {
                 System.out.println("DEBUG: Creating FileResponseWriter");
-                addResponseWriter(FileResponseWriter.create(req, config));
+                writer = FileResponseWriter.create(req, config);
             }
+            
+            setSessionCookie(writer);
+            addResponseWriter(writer);
         } catch (http.HttpError e) {
             sendError(e.getStatusCode(), e.getMessage(), e.getExtraDetail());
         }
+    }
+
+    private void handleSession(Request req) {
+        String sessionCookieName = sessionManager.getSessionCookieName();
+        String sessionId = req.getCookie(sessionCookieName);
+        
+        if (sessionId != null && !sessionId.isEmpty()) {
+            currentSession = sessionManager.getSession(sessionId);
+        }
+        
+        if (currentSession == null) {
+            currentSession = sessionManager.createSession();
+        }
+    }
+
+    private void setSessionCookie(ResponseWriter writer) {
+        if (currentSession != null && writer instanceof AbstractResponseWriter) {
+            AbstractResponseWriter arw = (AbstractResponseWriter) writer;
+            arw.setCookie(sessionManager.getSessionCookieName(), currentSession.getSessionId());
+        }
+    }
+
+    public Session getCurrentSession() {
+        return currentSession;
     }
 
     public void sendError(int statusCode, String defaultMessage) {
@@ -127,6 +164,7 @@ public class ClientContext {
             errorPagePath = server.getErrorPages().get(statusCode);
         }
 
+        ResponseWriter errorWriter;
         if (errorPagePath != null) {
             Path path = Paths.get(errorPagePath);
             if (java.nio.file.Files.exists(path)) {
@@ -135,17 +173,22 @@ public class ClientContext {
                     FileResponseWriter frw = new FileResponseWriter(path, req);
                     frw.setStatus(statusCode);
                     frw.setRequest(req);
-                    addResponseWriter(frw);
-                    return;
+                    errorWriter = frw;
                 } catch (IOException e) {
-                    addResponseWriter(new MemoryResponseWriter(
-                            http.DefaultErrorPages.getDefault(statusCode, extraDetail).getBytes(), statusCode));
+                    errorWriter = new MemoryResponseWriter(
+                            http.DefaultErrorPages.getDefault(statusCode, extraDetail).getBytes(), statusCode);
                 }
+            } else {
+                errorWriter = new MemoryResponseWriter(
+                        http.DefaultErrorPages.getDefault(statusCode, extraDetail).getBytes(), statusCode);
             }
+        } else {
+            errorWriter = new MemoryResponseWriter(
+                    http.DefaultErrorPages.getDefault(statusCode, extraDetail).getBytes(), statusCode);
         }
-
-        addResponseWriter(new MemoryResponseWriter(
-                http.DefaultErrorPages.getDefault(statusCode, extraDetail).getBytes(), statusCode));
+        
+        setSessionCookie(errorWriter);
+        addResponseWriter(errorWriter);
     }
     
     public void cleanup() {

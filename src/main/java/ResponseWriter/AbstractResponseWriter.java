@@ -54,6 +54,24 @@ public abstract class AbstractResponseWriter implements ResponseWriter {
         return headers.get(key);
     }
 
+    public void setCookie(String name, String value, String path, boolean httpOnly) {
+        StringBuilder cookieValue = new StringBuilder();
+        cookieValue.append(name).append("=").append(value);
+        if (path != null && !path.isEmpty()) {
+            cookieValue.append("; Path=").append(path);
+        } else {
+            cookieValue.append("; Path=/");
+        }
+        if (httpOnly) {
+            cookieValue.append("; HttpOnly");
+        }
+        addHeader("Set-Cookie", cookieValue.toString());
+    }
+
+    public void setCookie(String name, String value) {
+        setCookie(name, value, "/", true);
+    }
+
     protected void prepareHeaderBuffer() {
         if (headerBuffer != null)
             return;

@@ -16,6 +16,7 @@ import java.util.*;
 
 import ResponseWriter.ResponseWriter;
 import ResponseWriter.MemoryResponseWriter;
+import http.SessionManager;
 
 public class BootstrapApp {
     private final AppConfig config;
@@ -23,12 +24,18 @@ public class BootstrapApp {
     private final List<Server> servers = new ArrayList<>();
     private final Map<String, Server> hostMap = new HashMap<>(); // host -> Server
     private Server defaultServer;
+    private final SessionManager sessionManager;
 
     // Connection tracking for timeouts
     private final long connectionTimeoutMs = 30000; // 30s timeout
 
     public BootstrapApp(AppConfig config) {
         this.config = config;
+        this.sessionManager = new SessionManager();
+    }
+
+    public SessionManager getSessionManager() {
+        return sessionManager;
     }
 
     public void addServer(Server server) {
@@ -166,7 +173,7 @@ public class BootstrapApp {
             initialServer = defaultServer;
         }
 
-        ClientContext context = new ClientContext(client, resolver, initialServer);
+        ClientContext context = new ClientContext(client, resolver, initialServer, sessionManager);
         client.register(selector, SelectionKey.OP_READ, context);
     }
 

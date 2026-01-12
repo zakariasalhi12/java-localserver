@@ -30,6 +30,7 @@ public class Request {
     // path passed in.
 
     private Path bodyFile;
+    private Map<String, String> cookies;
 
     public Request(HttpMethod method, String path, String protocol,
             Map<String, String> headers, byte[] body, Path bodyFile) {
@@ -44,6 +45,7 @@ public class Request {
         this.headers = headers;
         this.body = body;
         this.bodyFile = bodyFile;
+        this.cookies = parseCookies(headers);
     }
 
     // Constructor for backward compatibility or small bodies
@@ -135,6 +137,32 @@ public class Request {
                 // ignore
             }
         }
+    }
+
+    public String getCookie(String name) {
+        return cookies != null ? cookies.get(name) : null;
+    }
+
+    public Map<String, String> getCookies() {
+        return cookies != null ? cookies : new HashMap<>();
+    }
+
+    private Map<String, String> parseCookies(Map<String, String> headers) {
+        Map<String, String> cookieMap = new HashMap<>();
+        String cookieHeader = headers.get("cookie");
+        if (cookieHeader != null && !cookieHeader.isEmpty()) {
+            String[] cookies = cookieHeader.split(";");
+            for (String cookie : cookies) {
+                cookie = cookie.trim();
+                int eqIndex = cookie.indexOf('=');
+                if (eqIndex > 0) {
+                    String name = cookie.substring(0, eqIndex).trim();
+                    String value = cookie.substring(eqIndex + 1).trim();
+                    cookieMap.put(name, value);
+                }
+            }
+        }
+        return cookieMap;
     }
 }
 
