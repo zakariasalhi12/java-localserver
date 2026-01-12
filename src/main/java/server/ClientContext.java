@@ -70,7 +70,7 @@ public class ClientContext {
     public void processRequest() throws IOException {
         try {
             Request req = parser.getRequest();
-
+            
             RouteConfig config = server.getRouter().getRouteConfig(req.getPath());
             System.out.println("DEBUG: Processing request for " + req.getPath() + " matched route: "
                     + (config != null ? config.getPath() : "null"));
@@ -134,6 +134,17 @@ public class ClientContext {
                     Request req = parser.getRequest();
                     FileResponseWriter frw = new FileResponseWriter(path, req);
                     frw.setStatus(statusCode);
+                    // The error response doesn't necessarily need access to the ORIGINAL request body,
+                    // but if it did, it has it via req.
+                    // However, we should ensure the ORIGINAL request body (that caused error) is eventually cleaned up.
+                    // Since we are sending a NEW response (error), the "current" response writer is this one.
+                    // The original "processing" is aborted.
+                    // The "req" is still in parser.
+                    // parser.reset() cleans up PARTIAL body reader.
+                    // If parser.getRequest() returns a request, it owns the body.
+                    // We must ensure that request is cleaned up.
+                    // If we pass it to FileResponseWriter, and FileResponseWriter cleans it up, good.
+                    frw.setRequest(req);
                     addResponseWriter(frw);
 
                     return;
@@ -146,5 +157,15 @@ public class ClientContext {
 
         addResponseWriter(new MemoryResponseWriter(
                 http.DefaultErrorPages.getDefault(statusCode, extraDetail).getBytes(), statusCode));
+    }
+    
+    public void cleanup() {
+        if (parser != null) {
+            parser.cleanup();
+        }
+        while (!responseQueue.isEmpty()) {
+            ResponseWriter rw = responseQueue.poll();
+            rw.cleanup();
+        }
     }
 }

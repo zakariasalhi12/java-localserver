@@ -87,7 +87,10 @@ public class CGIResponseWriter extends AbstractResponseWriter {
         }
 
         // Default timeout 30s
-        return new CGIResponseWriter(p, 30000);
+        // Default timeout 30s
+        CGIResponseWriter writer = new CGIResponseWriter(p, 30000);
+        writer.setRequest(req);
+        return writer;
     } // End create
 
     @Override
@@ -297,7 +300,8 @@ public class CGIResponseWriter extends AbstractResponseWriter {
         }
     }
 
-    private void cleanup() {
+    @Override
+    public void cleanup() {
         try {
             stdout.close();
         } catch (IOException ignored) {
@@ -307,5 +311,6 @@ public class CGIResponseWriter extends AbstractResponseWriter {
             process.waitFor(100, TimeUnit.MILLISECONDS);
         } catch (InterruptedException ignored) {
         }
+        super.cleanup();
     }
 }

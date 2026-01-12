@@ -14,6 +14,19 @@ public abstract class AbstractResponseWriter implements ResponseWriter {
     protected final Map<String, List<String>> headers = new LinkedHashMap<>();
     protected boolean headersWritten = false;
     protected ByteBuffer headerBuffer;
+    
+    protected http.Request request;
+
+    public void setRequest(http.Request request) {
+        this.request = request;
+    }
+
+    @Override
+    public void cleanup() {
+        if (request != null) {
+            request.cleanup();
+        }
+    }
 
     @Override
     public int getStatus() {

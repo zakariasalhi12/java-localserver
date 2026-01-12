@@ -1,8 +1,13 @@
 package http.parser;
 
 import java.io.ByteArrayOutputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 public class ChunkedBodyReader implements BodyReader {
 
@@ -23,6 +28,10 @@ public class ChunkedBodyReader implements BodyReader {
     private final long maxBodySize;
     private long totalBytesRead = 0;
 
+    private static final int MEMORY_LIMIT = 1_048_576; // 1MB
+    private Path tempFile;
+    private OutputStream fileOutputStream;
+
     public ChunkedBodyReader(long maxBodySize) {
         this.maxBodySize = maxBodySize;
     }
@@ -34,25 +43,19 @@ public class ChunkedBodyReader implements BodyReader {
 
         while (buffer.hasRemaining() || state == State.FINISHED) {
             switch (state) {
+                // ... READING_SIZE cases omitted (unchanged) ...
                 case READING_SIZE:
                     if (readLine(buffer)) {
                         String line = new String(lineBuffer.toByteArray(), StandardCharsets.US_ASCII);
                         lineBuffer.reset();
-
                         try {
-                            // Extract hex size
                             String hexSize = line.split(";")[0].trim();
-                            if (hexSize.isEmpty()) {
-                                // Empty line? Maybe previous CRLF issue or Keep-Alive stuff?
-                                // Protocol says chunk size line.
-                                continue;
-                            }
+                            if (hexSize.isEmpty()) continue;
                             currentChunkSize = Integer.parseInt(hexSize, 16);
                             bytesReadInChunk = 0;
-
                             if (currentChunkSize == 0) {
-                                state = State.READING_CRLF_AFTER_DATA; // Expect final CRLF
-                                return process(buffer); // Recurse to handle immediatelly if buffer has data
+                                state = State.READING_CRLF_AFTER_DATA;
+                                return process(buffer);
                             } else {
                                 state = State.READING_DATA;
                             }
@@ -60,7 +63,7 @@ public class ChunkedBodyReader implements BodyReader {
                             throw new http.HttpError(400, "Bad Request", "Invalid chunk size: " + line);
                         }
                     } else {
-                        return false; // Need more data for line
+                        return false; 
                     }
                     break;
 
@@ -74,16 +77,39 @@ public class ChunkedBodyReader implements BodyReader {
                         throw new http.HttpError(413, "Payload Too Large", "Chunked body too large: > " + maxBodySize);
                     }
 
+                    // Automatic switch to file if too large
+                    if (tempFile == null && totalBytesRead + toRead > MEMORY_LIMIT) {
+                        try {
+                            tempFile = Files.createTempFile("http-chunked", ".tmp");
+                            fileOutputStream = new FileOutputStream(tempFile.toFile());
+                            // Flush existing accumulated data
+                            outputStream.writeTo(fileOutputStream);
+                            outputStream.reset(); // Clear memory buffer
+                        } catch (IOException e) {
+                            throw new RuntimeException("Failed to offload chunked body to file", e);
+                        }
+                    }
+
                     byte[] data = new byte[toRead];
                     buffer.get(data);
-                    outputStream.write(data, 0, toRead);
+                    
+                    if (tempFile != null) {
+                        try {
+                            fileOutputStream.write(data);
+                        } catch (IOException e) {
+                            throw new RuntimeException("Failed to write to temp file", e);
+                        }
+                    } else {
+                        outputStream.write(data, 0, toRead);
+                    }
+                    
                     bytesReadInChunk += toRead;
                     totalBytesRead += toRead;
 
                     if (bytesReadInChunk == currentChunkSize) {
                         state = State.READING_CRLF_AFTER_DATA;
                     } else {
-                        return false; // Need more data
+                        return false; 
                     }
                     break;
 
@@ -116,6 +142,13 @@ public class ChunkedBodyReader implements BodyReader {
                     break;
 
                 case FINISHED:
+                    if (fileOutputStream != null) {
+                        try {
+                            fileOutputStream.close();
+                        } catch (IOException e) {
+                            // ignore
+                        }
+                    }
                     return true;
             }
 
@@ -125,27 +158,14 @@ public class ChunkedBodyReader implements BodyReader {
 
         return false;
     }
-
+    
     private boolean readLine(ByteBuffer buffer) {
         while (buffer.hasRemaining()) {
             byte b = buffer.get();
             if (b == '\n') {
-                // Check if previous was \r
-                int size = lineBuffer.size();
-                // We handle lineBuffer manually.
-                // Note: toByteArray creates copy.
-                // Using reflection or subclass to check last byte?
-                // Or just keep track of last byte?
-                // Let's use a flag or check buffer content before flip?
-                // Actually, lineBuffer doesn't support random access.
-                // Simple: if line ends with \r, remove it.
                 byte[] bytes = lineBuffer.toByteArray();
                 if (bytes.length > 0 && bytes[bytes.length - 1] == '\r') {
-                    // Remove \r from buffer?
-                    // We can't easily remove from ByteArrayOutputStream.
-                    // But we can return string without it.
-                    // IMPORTANT: The caller converts to String.
-                    // Let's just accept \r is in buffer and trim it in caller or here.
+                   //
                 }
                 return true;
             }
@@ -154,13 +174,32 @@ public class ChunkedBodyReader implements BodyReader {
         return false;
     }
 
-    // Override readLine to handle stripping \r more cleanly?
-    // The current caller does trim() on hex size so \r is gone.
-    // For empty line check, string might be "\r" or "".
-    // check: new String(..., US_ASCII).trim().isEmpty() covers it.
-
     @Override
     public byte[] getBody() {
+        if (tempFile != null) return null;
         return outputStream.toByteArray();
+    }
+
+    @Override
+    public Path getBodyFile() {
+        return tempFile;
+    }
+
+    @Override
+    public void cleanup() {
+        if (fileOutputStream != null) {
+            try {
+                fileOutputStream.close();
+            } catch (IOException e) {
+                // ignore
+            }
+        }
+        if (tempFile != null) {
+            try {
+                Files.deleteIfExists(tempFile);
+            } catch (IOException e) {
+                // ignore
+            }
+        }
     }
 }

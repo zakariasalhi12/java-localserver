@@ -198,7 +198,26 @@ public class FileResponseWriter extends AbstractResponseWriter {
                             if (fname.contains("..") || fname.contains("/") || fname.contains("\\"))
                                 continue;
                             Path targetFile = filePath.resolve(fname);
-                            Files.write(targetFile, part.getBody());
+                            
+                            if (part.isFile()) {
+                                try (FileChannel src = FileChannel.open(part.getFile(), StandardOpenOption.READ);
+                                     FileChannel dest = FileChannel.open(targetFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+                                    
+                                    long position = part.getOffset();
+                                    long bytesToTransfer = part.getLength();
+                                    while (bytesToTransfer > 0) {
+                                        long transferred = src.transferTo(position, bytesToTransfer, dest);
+                                        if (transferred == 0) {
+                                            break; 
+                                        }
+                                        position += transferred;
+                                        bytesToTransfer -= transferred;
+                                    }
+                                }
+                            } else {
+                                Files.write(targetFile, part.getBody());
+                            }
+                            
                             msg.append(fname).append("\n");
                             count++;
                         }
@@ -208,11 +227,18 @@ public class FileResponseWriter extends AbstractResponseWriter {
                     else
                         throw new http.HttpError(400, "Bad Request", "No files uploaded");
                 } else {
+                    if (Files.exists(filePath) && Files.isDirectory(filePath)) {
+                        throw new http.HttpError(409, "Conflict", "Cannot overwrite directory with raw body");
+                    }
                     if (!Files.exists(filePath.getParent())) {
                         Files.createDirectories(filePath.getParent());
                     }
-                    Files.write(filePath, request.getBody());
-                    return new MemoryResponseWriter("Created".getBytes(), 201);
+                    try (java.io.InputStream is = request.getBodyStream()) {
+                        Files.copy(is, filePath, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    }
+                    MemoryResponseWriter mrw = new MemoryResponseWriter("Created".getBytes(), 201);
+                    mrw.setRequest(request);
+                    return mrw;
                 }
             case DELETE:
                 if (Files.exists(filePath)) {

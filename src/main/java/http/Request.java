@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.nio.file.Path;
 
 public class Request {
     private HttpMethod method;
@@ -28,8 +29,10 @@ public class Request {
     // Let's modify Request constructor logic in place to extract query string from
     // path passed in.
 
+    private Path bodyFile;
+
     public Request(HttpMethod method, String path, String protocol,
-            Map<String, String> headers, byte[] body) {
+            Map<String, String> headers, byte[] body, Path bodyFile) {
 
         PathInfos pathInfos = PathInfos.extract(path);
         this.path = pathInfos.getPath();
@@ -40,6 +43,13 @@ public class Request {
         this.protocol = protocol;
         this.headers = headers;
         this.body = body;
+        this.bodyFile = bodyFile;
+    }
+
+    // Constructor for backward compatibility or small bodies
+    public Request(HttpMethod method, String path, String protocol,
+            Map<String, String> headers, byte[] body) {
+        this(method, path, protocol, headers, body, null);
     }
 
     public String getQueryString() {
@@ -66,6 +76,20 @@ public class Request {
 
     public byte[] getBody() {
         return body;
+    }
+
+    public Path getBodyFile() {
+        return bodyFile;
+    }
+
+    public java.io.InputStream getBodyStream() throws java.io.IOException {
+        if (bodyFile != null) {
+            return java.nio.file.Files.newInputStream(bodyFile);
+        } else if (body != null) {
+            return new java.io.ByteArrayInputStream(body);
+        } else {
+            return new java.io.ByteArrayInputStream(new byte[0]);
+        }
     }
 
     public void setParts(List<MultiPart> parts) {
@@ -95,10 +119,22 @@ public class Request {
             }
         }
         sb.append("\r\n");
-        if (body != null && body.length > 0) {
+        if (bodyFile != null) {
+            sb.append("[Body stored in file: ").append(bodyFile).append("]");
+        } else if (body != null && body.length > 0) {
             sb.append(new String(body));
         }
         return sb.toString();
+    }
+
+    public void cleanup() {
+        if (bodyFile != null) {
+            try {
+                java.nio.file.Files.deleteIfExists(bodyFile);
+            } catch (java.io.IOException e) {
+                // ignore
+            }
+        }
     }
 }
 

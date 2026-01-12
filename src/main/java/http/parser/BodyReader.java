@@ -15,4 +15,14 @@ public interface BodyReader {
      * Should only be called after process() returns true.
      */
     byte[] getBody();
+
+    /**
+     * Returns the path to the temporary file containing the body, or null if body is in memory.
+     */
+    java.nio.file.Path getBodyFile();
+    
+    /**
+     * Cleans up any resources (like temporary files) used by the reader.
+     */
+    void cleanup();
 }

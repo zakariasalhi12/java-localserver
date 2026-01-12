@@ -271,7 +271,12 @@ public class BootstrapApp {
                 }
             }
         } catch (IOException | http.HttpError e) {
-            e.printStackTrace();
+            String msg = e.getMessage();
+            if (msg != null && (msg.contains("Broken pipe") || msg.contains("Connection reset"))) {
+                 System.out.println("Client disconnected (" + msg + ") during write.");
+            } else {
+                 e.printStackTrace();
+            }
             closeConnection(key);
         }
     }

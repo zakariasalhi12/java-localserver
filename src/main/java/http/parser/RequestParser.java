@@ -125,7 +125,8 @@ public class RequestParser {
                         // Construct request
                         HttpMethod httpMethod = HttpMethod.from(method);
                         byte[] body = bodyReader.getBody();
-                        request = new Request(httpMethod, path, protocol.trim(), headers, body);
+                        java.nio.file.Path bodyFile = bodyReader.getBodyFile();
+                        request = new Request(httpMethod, path, protocol.trim(), headers, body, bodyFile);
 
                         String contentType = headers.get("content-type");
                         if (contentType != null && contentType.toLowerCase().startsWith("multipart/form-data")) {
@@ -143,7 +144,15 @@ public class RequestParser {
 
                             if (boundary != null) {
                                 MultipartParser multipartParser = new MultipartParser(boundary);
-                                request.setParts(multipartParser.parse(body));
+                                try {
+                                    if (body != null) {
+                                        request.setParts(multipartParser.parse(body));
+                                    } else if (bodyFile != null) {
+                                        request.setParts(multipartParser.parse(bodyFile));
+                                    }
+                                } catch (java.io.IOException e) {
+                                    System.err.println("Failed to parse multipart body: " + e.getMessage());
+                                }
                             }
                         }
 
@@ -166,6 +175,9 @@ public class RequestParser {
     }
 
     public void reset() {
+        if (bodyReader != null) {
+            bodyReader.cleanup();
+        }
         state = State.REQUEST_LINE;
         lineBuffer.reset();
         method = null;
@@ -174,6 +186,15 @@ public class RequestParser {
         headers.clear();
         bodyReader = null;
         request = null;
+    }
+
+    public void cleanup() {
+        if (bodyReader != null) {
+            bodyReader.cleanup();
+        }
+        if (request != null) {
+            request.cleanup();
+        }
     }
 
     private void prepareBodyReader() {
@@ -191,7 +212,7 @@ public class RequestParser {
                     throw new http.HttpError(413, "Payload Too Large",
                             "Request body too large: " + length + " > " + maxBodySize);
                 }
-                bodyReader = new FixedLengthReader((int) length);
+                bodyReader = new FixedLengthReader(length);
             } catch (NumberFormatException e) {
                 throw new http.HttpError(400, "Bad Request", "Invalid Content-Length");
             }

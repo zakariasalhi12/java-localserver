@@ -16,4 +16,6 @@ public interface ResponseWriter {
     List<String> getHeader(String key);
 
     boolean isHeadersWritten();
+
+    default void cleanup() {}
 }
