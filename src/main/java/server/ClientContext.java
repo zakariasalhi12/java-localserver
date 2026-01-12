@@ -134,19 +134,8 @@ public class ClientContext {
                     Request req = parser.getRequest();
                     FileResponseWriter frw = new FileResponseWriter(path, req);
                     frw.setStatus(statusCode);
-                    // The error response doesn't necessarily need access to the ORIGINAL request body,
-                    // but if it did, it has it via req.
-                    // However, we should ensure the ORIGINAL request body (that caused error) is eventually cleaned up.
-                    // Since we are sending a NEW response (error), the "current" response writer is this one.
-                    // The original "processing" is aborted.
-                    // The "req" is still in parser.
-                    // parser.reset() cleans up PARTIAL body reader.
-                    // If parser.getRequest() returns a request, it owns the body.
-                    // We must ensure that request is cleaned up.
-                    // If we pass it to FileResponseWriter, and FileResponseWriter cleans it up, good.
                     frw.setRequest(req);
                     addResponseWriter(frw);
-
                     return;
                 } catch (IOException e) {
                     addResponseWriter(new MemoryResponseWriter(

@@ -91,6 +91,14 @@ public class FileResponseWriter extends AbstractResponseWriter {
             return "video/mp4";
         if (name.endsWith(".mp3"))
             return "audio/mp3";
+        if (name.endsWith(".json"))
+            return "application/json";
+        if (name.endsWith(".txt"))
+            return "text/plain";
+        if (name.endsWith(".xml"))
+            return "text/xml";
+        if (name.endsWith(".ico"))
+            return "image/x-icon";
         return "application/octet-stream";
     }
 
