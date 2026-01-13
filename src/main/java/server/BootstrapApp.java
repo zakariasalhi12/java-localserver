@@ -1,11 +1,6 @@
 package server;
 
 import config.AppConfig;
-import config.RouteConfig;
-import config.ServerConfig;
-
-import http.Request;
-import http.Response;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -15,7 +10,6 @@ import java.nio.channels.ClosedChannelException;
 import java.util.*;
 
 import ResponseWriter.ResponseWriter;
-import ResponseWriter.MemoryResponseWriter;
 import http.SessionManager;
 
 public class BootstrapApp {
@@ -110,6 +104,7 @@ public class BootstrapApp {
 
             while (iter.hasNext()) {
                 SelectionKey key = iter.next();
+                this.getSessionManager().cleanupExpiredSessions();
                 iter.remove();
 
                 if (!key.isValid())
@@ -197,6 +192,7 @@ public class BootstrapApp {
                     // Request fully parsed
                     // Determine correct server based on Host header for virtual hosting
                     http.Request req = context.getParser().getRequest();
+                    context.setClosingState(req.getHeader("Connection").toLowerCase());
                     String hostVal = req.getHeader("Host");
                     if (hostVal != null) {
                         String hostname = hostVal.split(":")[0];
@@ -268,6 +264,14 @@ public class BootstrapApp {
                 if (done) {
                     context.removeCurrentResponseWriter(); // Remove finished writer
 
+                    String closingState = context.getClosingState();
+
+                    System.out.println("Closing state: " + closingState);
+                    if (closingState != null && closingState.equals("close")) {
+                        closeConnection(key);
+                        return;
+                    }
+
                     if (context.hasPendingResponses()) {
                         // More responses to write (pipelining), stay in OP_WRITE
                         context.getChannel().register(selector, SelectionKey.OP_WRITE, context);
@@ -280,9 +284,9 @@ public class BootstrapApp {
         } catch (IOException | http.HttpError e) {
             String msg = e.getMessage();
             if (msg != null && (msg.contains("Broken pipe") || msg.contains("Connection reset"))) {
-                 System.out.println("Client disconnected (" + msg + ") during write.");
+                System.out.println("Client disconnected (" + msg + ") during write.");
             } else {
-                 e.printStackTrace();
+                e.printStackTrace();
             }
             closeConnection(key);
         }

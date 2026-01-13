@@ -14,7 +14,7 @@ public abstract class AbstractResponseWriter implements ResponseWriter {
     protected final Map<String, List<String>> headers = new LinkedHashMap<>();
     protected boolean headersWritten = false;
     protected ByteBuffer headerBuffer;
-    
+
     protected http.Request request;
 
     public void setRequest(http.Request request) {
@@ -90,6 +90,8 @@ public abstract class AbstractResponseWriter implements ResponseWriter {
         switch (status) {
             case 200:
                 return "OK";
+            case 201:
+                return "Created";
             case 400:
                 return "Bad Request";
             case 403:

@@ -37,7 +37,10 @@ public class ConfigParser {
                 return new AppConfig(servers);
             }
         }
-        servers.getFirst().SetIsDefault(true);
+        if (servers.size() > 0) {
+            servers.get(0).SetIsDefault(true);
+        }
+        // servers.getFirst().SetIsDefault(true);
         return new AppConfig(servers);
     }
 

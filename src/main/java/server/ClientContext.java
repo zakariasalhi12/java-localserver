@@ -24,6 +24,7 @@ public class ClientContext {
     private long lastAccessedTime;
     private final SessionManager sessionManager;
     private Session currentSession;
+    private String closingState;
 
     public ClientContext(SocketChannel channel, RequestParser.BodySizeResolver bodySizeResolver, Server server, SessionManager sessionManager) {
         this.channel = channel;
@@ -31,6 +32,18 @@ public class ClientContext {
         this.lastAccessedTime = System.currentTimeMillis();
         this.server = server;
         this.sessionManager = sessionManager;
+    }
+
+    public SessionManager getSessionManager() {
+        return sessionManager;
+    }
+
+    public void setClosingState(String closingState) {
+        this.closingState = closingState;
+    }
+
+    public String getClosingState() {
+        return closingState;
     }
 
     public void setServer(Server server) {
