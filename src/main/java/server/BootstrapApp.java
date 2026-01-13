@@ -197,6 +197,7 @@ public class BootstrapApp {
                     // Request fully parsed
                     // Determine correct server based on Host header for virtual hosting
                     http.Request req = context.getParser().getRequest();
+                    context.setClosingState(req.getHeader("Connection").toLowerCase());
                     String hostVal = req.getHeader("Host");
                     if (hostVal != null) {
                         String hostname = hostVal.split(":")[0];
@@ -267,6 +268,15 @@ public class BootstrapApp {
 
                 if (done) {
                     context.removeCurrentResponseWriter(); // Remove finished writer
+
+                    String closingState = context.getClosingState();
+
+                    System.out.println("Closing state: " + closingState);
+                    if (closingState != null && closingState.equals("close")) {
+                        closeConnection(key);
+                        return;
+                    }
+
 
                     if (context.hasPendingResponses()) {
                         // More responses to write (pipelining), stay in OP_WRITE
