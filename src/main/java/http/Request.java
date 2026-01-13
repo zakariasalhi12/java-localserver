@@ -19,15 +19,9 @@ public class Request {
         return this.queryParameters;
     }
 
-    // Better idea: Store queryString in Request directly.
     private String queryString;
 
-    // Changing constructor to not break things, but we need to update how we
-    // populat it.
-    // The previous constructor didn't take queryString.
-
-    // Let's modify Request constructor logic in place to extract query string from
-    // path passed in.
+  
 
     private Path bodyFile;
     private Map<String, String> cookies;

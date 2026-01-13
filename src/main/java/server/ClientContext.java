@@ -34,6 +34,10 @@ public class ClientContext {
         this.sessionManager = sessionManager;
     }
 
+    public SessionManager getSessionManager() {
+        return sessionManager;
+    }
+
     public void setClosingState(String closingState) {
         this.closingState = closingState;
     }

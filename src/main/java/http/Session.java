@@ -8,7 +8,7 @@ public class Session {
     private final long createdAt;
     private long lastAccessed;
     private final Map<String, Object> attributes;
-    private static final long SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+    private static final long SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 
     public Session(String sessionId) {
         this.sessionId = sessionId;

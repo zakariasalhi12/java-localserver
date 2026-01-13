@@ -104,6 +104,7 @@ public class BootstrapApp {
 
             while (iter.hasNext()) {
                 SelectionKey key = iter.next();
+                this.getSessionManager().cleanupExpiredSessions();
                 iter.remove();
 
                 if (!key.isValid())
