@@ -1,11 +1,6 @@
 package server;
 
 import config.AppConfig;
-import config.RouteConfig;
-import config.ServerConfig;
-
-import http.Request;
-import http.Response;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -15,7 +10,6 @@ import java.nio.channels.ClosedChannelException;
 import java.util.*;
 
 import ResponseWriter.ResponseWriter;
-import ResponseWriter.MemoryResponseWriter;
 import http.SessionManager;
 
 public class BootstrapApp {
@@ -277,7 +271,6 @@ public class BootstrapApp {
                         return;
                     }
 
-
                     if (context.hasPendingResponses()) {
                         // More responses to write (pipelining), stay in OP_WRITE
                         context.getChannel().register(selector, SelectionKey.OP_WRITE, context);
@@ -290,9 +283,9 @@ public class BootstrapApp {
         } catch (IOException | http.HttpError e) {
             String msg = e.getMessage();
             if (msg != null && (msg.contains("Broken pipe") || msg.contains("Connection reset"))) {
-                 System.out.println("Client disconnected (" + msg + ") during write.");
+                System.out.println("Client disconnected (" + msg + ") during write.");
             } else {
-                 e.printStackTrace();
+                e.printStackTrace();
             }
             closeConnection(key);
         }
